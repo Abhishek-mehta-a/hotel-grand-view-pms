@@ -5,11 +5,11 @@ import pandas as pd
 from contextlib import contextmanager
 
 DB_CONFIG = {
-    "host": st.secrets["DB_HOST"],
-    "database": st.secrets["DB_NAME"],
-    "user": st.secrets["DB_USER"],
-    "password": st.secrets["DB_PASSWORD"],
-    "port": st.secrets["DB_PORT"]
+    "host": st.secrets["ep-morning-meadow-b37sxuuq-pooler.c-4.ap-southeast-1.aws.neon.tech"],
+    "database": st.secrets["neondb"],
+    "user": st.secrets["neondb_owner"],
+    "password": st.secrets["npg_3FEgdZIA0Lox"],
+    "port": st.secrets["5432"]
 }
 
 try:
