@@ -204,7 +204,7 @@ if menu == "💻 Live Room Matrix Grid":
     with col_d1:
         selected_date = st.date_input("🗓️ Matrix Date", datetime.now().date(), label_visibility="collapsed")
 
-    # 2. SQL Query fetching all details
+   # 2. SQL Query fetching all details (Notes column removed from SQL to fix the crash)
     rooms_df = fetch_dataframe("""
         SELECT 
             f.facility_id, 
@@ -214,14 +214,12 @@ if menu == "💻 Live Room Matrix Grid":
             g.primary_guest_name AS guest_name,
             b.check_out,
             b.check_in,
-            b.status AS booking_status,
-            b.notes
+            b.status AS booking_status
         FROM facilities f
         LEFT JOIN bookings b ON f.facility_id = b.facility_id AND b.status IN ('Active', 'Checked-In', 'Scheduled')
         LEFT JOIN guests g ON b.guest_id = g.guest_id
         ORDER BY f.facility_id;
     """)
-
     if rooms_df is not None and not rooms_df.empty:
         # 3. Clean Duplicate Rooms
         rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
