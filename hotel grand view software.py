@@ -125,7 +125,7 @@ if st.sidebar.button("Logout"):
     logout_user()
     st.rerun()
 
-menu = st.sidebar.radio("Main Navigation", [
+    options =[
         "💻 Live Room Matrix Grid",
         "📅 Advance Booking Scheduler",
         "🔑 Guest Check-In",
@@ -134,7 +134,8 @@ menu = st.sidebar.radio("Main Navigation", [
         "🧹 Housekeeping & OOO Control",
         "💸 Operational Expenses",
         "📊 Audit Logs & Night Audit"
-    ])
+    ]
+    menu = st.sidebar.radio("Main Navigation", options, key="menu")
 
 # ==================== TOP BRANDING BANNER ====================
 st.markdown("""
@@ -225,9 +226,10 @@ if menu == "💻 Live Room Matrix Grid":
             f.base_mrp,
             f.status,
             g.primary_guest_name AS guest_name,
-            b.check_out,
+            COALESCE(b.check_out, b.expected_check_out) AS check_out,
             b.check_in,
             b.status AS booking_status
+            b.notes
         FROM facilities f
         LEFT JOIN bookings b ON f.facility_id = b.facility_id AND b.status IN ('Active', 'Checked-In', 'Scheduled')
         LEFT JOIN guests g ON b.guest_id = g.guest_id
@@ -268,15 +270,20 @@ if menu == "💻 Live Room Matrix Grid":
         
         st.divider()
 
-        # 4. Clean Inline Matrix Grid
+     # 4. Clean Inline Matrix Grid
         grid_items = []
+
         for _, row in rooms_df.iterrows():
             room_no = row['facility_id']
             status = row['display_status']
             guest = str(row.get('guest_name', '')).title() if pd.notnull(row.get('guest_name')) and row.get('guest_name') else "No Guest Details"
-            checkout = str(row.get('check_out', ''))[:10] if pd.notnull(row.get('check_out')) and row.get('check_out') else "--"
+            checkout = str(row.get('check_out', ''))[:10] if pd.notnull(row.get('check_out')) and str(row.get('check_out')).strip() != '' else "--"
+            source = str(row.get('booking_source', 'Direct / Walk-In')) if pd.notnull(row.get('booking_source')) else "Direct / Walk-In"
+            notes = str(row.get('notes', '')).strip() if pd.notnull(row.get('notes')) else ""
+            
+            notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📌 <b>Note:</b> {notes}</div>" if notes and notes != "None" else ""
 
-            card_html = f"<div class='room-box status-{status}'><div class='room-number'>{room_no}</div><div class='tooltip-card'><div class='tooltip-title'>Room {room_no} • {status}</div><div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div><div class='tooltip-row'>📤 <b>Check-out:</b> {checkout}</div></div></div>"
+            card_html = f"<div class='room-box status-{status}'><div class='room-number'>{room_no}</div><div class='tooltip-card'><div class='tooltip-title'>Room {room_no} • {status}</div><div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div><div class='tooltip-row'>📤 <b>Check-out:</b> {checkout}</div><div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>{notes_html}</div></div>"
             grid_items.append(card_html)
 
         full_grid_html = f"<div class='matrix-container'>{''.join(grid_items)}</div>"
@@ -296,39 +303,51 @@ elif menu == "🔑 Guest Check-In":
             st.warning("⚠️ Koi bhi 'Inspected' ya 'Clean' room available nahi hai check-in ke liye.")
         else:
             with st.form("checkin_form", clear_on_submit=False):
-                col1, col2 = st.columns(2)
+               col1, col2 = st.columns(2)
+            
+            # --- COLUMN 1: Room, Financials & Stay Details ---
+            with col1:
+                st.subheader("💳 Room & Payment Details")
+                
+                selected_rooms = st.multiselect(
+                    "Select Inspected Room/Venue *",
+                    options=inspected_rooms['facility_id'].tolist(),
+                    placeholder="Ek ya multiple rooms choose karein..."
+                )
+                
+                booking_source = st.selectbox(
+                    "🌐 Booking Source / Channel *",
+                    options=["Direct / Walk-In", "MakeMyTrip (MMT)", "Goibibo", "Agoda", "Booking.com", "Phone Booking", "Corporate / Agent"],
+                    index=0
+                )
 
-                # --- COLUMN 1: Room, Financials & Stay Details ---
-                with col1:
-                    st.subheader("🏠 Room & Payment Details")
-                    
-                    selected_rooms = st.multiselect(
-                        "Select Inspected Room/Venue *",
-                        options=inspected_rooms['facility_id'].tolist(),
-                        placeholder="Ek ya multiple rooms choose karein..."
-                    )
+                special_notes = st.text_area(
+                    "📌 Special Notes / Guest Remarks (Optional)", 
+                    placeholder="e.g. Extra mattress needed, Late check-out requested..."
+                )
 
-                    if selected_rooms:
-                        total_mrp = float(inspected_rooms[inspected_rooms['facility_id'].isin(selected_rooms)]['base_mrp'].sum())
-                        st.info(f"💡 Combined Base MRP ({len(selected_rooms)} Rooms): ₹{total_mrp:.2f}/day")
-                    else:
-                        total_mrp = 0.0
+                if selected_rooms:
+                    total_mrp = float(inspected_rooms[inspected_rooms['facility_id'].isin(selected_rooms)]['base_mrp'].sum())
+                    st.info(f"💡 Combined Base MRP ({len(selected_rooms)} Rooms): ₹{total_mrp:.2f}/day")
+                else:
+                    total_mrp = 0.0
 
-                    custom_rate = st.number_input("Customized Overridden Rate (₹ Total per day)", value=float(total_mrp), min_value=0.0)
+                custom_rate = st.number_input("Customized Overridden Rate (₹ Total per day)", value=float(total_mrp), min_value=0.0)
 
-                    # Permission check
-                    can_override = user_perms.get('can_override_price', True) if 'user_perms' in locals() else True
-                    if custom_rate != total_mrp and not can_override:
-                        st.error("⚠️ Aapke account par price override permission disabled hai.")
+                # Permission check
+                can_override = user_perms.get('can_override_price', True) if 'user_perms' in locals() else True
+                if custom_rate != total_mrp and not can_override:
+                    st.error("⚠️ Aapke account par price override permission disabled hai.")
 
-                    col_pay1, col_pay2 = st.columns(2)
-                    with col_pay1:
-                        advance_paid = st.number_input("Advance Paid (₹)", min_value=0.0, value=0.0, step=100.0)
-                    with col_pay2:
-                        payment_mode = st.selectbox("Payment Mode", ["Cash", "UPI / Online", "Card", "Bank Transfer", "Other"])
+                col_pay1, col_pay2 = st.columns(2)
+                with col_pay1:
+                    advance_paid = st.number_input("Advance Paid (₹)", min_value=0.0, value=0.0, step=100.0)
+                with col_pay2:
+                    payment_mode = st.selectbox("Payment Mode", ["Cash", "UPI / Online", "Card", "Bank Transfer", "Other"])
 
-                    expected_checkout = st.date_input("Expected Check-Out Date (Optional)", value=None)
+                expected_checkout = st.date_input("Expected Check-Out Date (Optional)", value=None)
 
+             
                 # --- COLUMN 2: Guest Profile & Documents ---
                 with col2:
                     st.subheader("👤 Guest Information")
