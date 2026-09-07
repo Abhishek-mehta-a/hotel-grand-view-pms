@@ -154,57 +154,48 @@ st.markdown("""
         </div>
     </div>
 """, unsafe_allow_html=True)
-
 # ==================== MODULE 2: LIVE ROOM MATRIX GRID ====================
 if menu == "💻 Live Room Matrix Grid":
     
-    # 🌟 PRO CSS: Auto-fitting Grid (No Scroll) + Interactive Hover Tooltips
+    # 🌟 Fixed CSS & Clean Matrix Grid Styles
     st.markdown("""
-        <style>
-            .matrix-container { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 15px; justify-content: flex-start; }
-            .room-box {
-                position: relative; width: 75px; height: 75px; 
-                border-radius: 12px; display: flex; flex-direction: column; 
-                align-items: center; justify-content: center; cursor: pointer;
-                box-shadow: 0 4px 8px rgba(0,0,0,0.2); transition: transform 0.2s, box-shadow 0.2s;
-            }
-            .room-box:hover { transform: scale(1.08); z-index: 50; box-shadow: 0 8px 16px rgba(0,0,0,0.4); }
-            .room-number { font-size: 1.5rem; font-weight: 900; color: #FFFFFF; text-shadow: 1px 1px 2px rgba(0,0,0,0.3); }
-            
-            /* Premium Colors */
-            .status-Clean { background: linear-gradient(135deg, #059669, #047857); border: 2px solid #34d399; }
-            .status-Occupied { background: linear-gradient(135deg, #dc2626, #b91c1c); border: 2px solid #f87171; }
-            .status-Upcoming { background: linear-gradient(135deg, #2563eb, #1d4ed8); border: 2px solid #60a5fa; }
-            .status-Dirty { background: linear-gradient(135deg, #d97706, #b45309); border: 2px solid #fbbf24; }
-            .status-OOO { background: linear-gradient(135deg, #475569, #334155); border: 2px solid #94a3b8; }
+    <style>
+        .matrix-container { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 15px; }
+        .room-box {
+            position: relative; width: 85px; height: 75px; 
+            border-radius: 10px; display: flex; flex-direction: column; 
+            align-items: center; justify-content: center; cursor: pointer;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.3); transition: all 0.2s ease-in-out;
+        }
+        .room-box:hover { transform: scale(1.08); z-index: 50; }
+        .room-number { font-size: 1.4rem; font-weight: 900; color: #FFFFFF; }
+        
+        /* Status Color Classes */
+        .status-Clean, .status-Inspected { background: linear-gradient(135deg, #059669, #047857); border: 2px solid #34d399; }
+        .status-Occupied { background: linear-gradient(135deg, #dc2626, #b91c1c); border: 2px solid #f87171; }
+        .status-Upcoming { background: linear-gradient(135deg, #2563eb, #1d4ed8); border: 2px solid #60a5fa; }
+        .status-Dirty { background: linear-gradient(135deg, #d97706, #b45309); border: 2px solid #fbbf24; }
+        .status-OOO { background: linear-gradient(135deg, #475569, #334155); border: 2px solid #94a3b8; }
 
-            /* Modern Hover Popup (Tooltip) */
-            .room-box .tooltip-card {
-                visibility: hidden; opacity: 0; width: 220px; 
-                background: #0f172a; color: #f8fafc; text-align: left; 
-                border-radius: 8px; padding: 12px; position: absolute; 
-                z-index: 100; bottom: 115%; left: 50%; transform: translateX(-50%);
-                box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6); border: 1px solid #334155;
-                transition: opacity 0.3s, visibility 0.3s; pointer-events: none;
-            }
-            .room-box:hover .tooltip-card { visibility: visible; opacity: 1; }
-            .room-box .tooltip-card::after { /* Arrow pointing down */
-                content: ""; position: absolute; top: 100%; left: 50%;
-                margin-left: -6px; border-width: 6px; border-style: solid;
-                border-color: #0f172a transparent transparent transparent;
-            }
-            .tooltip-title { font-weight: 800; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 6px; margin-bottom: 8px; font-size: 0.95rem;}
-            .tooltip-row { font-size: 0.8rem; margin-bottom: 4px; color: #cbd5e1; }
-            .tooltip-notes { font-size: 0.75rem; color: #fde047; margin-top: 8px; font-style: italic; background: rgba(253,224,71,0.1); padding: 6px; border-radius: 4px; border-left: 2px solid #fde047;}
-        </style>
+        /* Hover Tooltip Popup */
+        .room-box .tooltip-card {
+            visibility: hidden; opacity: 0; width: 210px; 
+            background: #0f172a; color: #f8fafc; text-align: left; 
+            border-radius: 8px; padding: 10px; position: absolute; 
+            z-index: 100; bottom: 110%; left: 50%; transform: translateX(-50%);
+            box-shadow: 0 10px 25px rgba(0,0,0,0.7); border: 1px solid #334155;
+            transition: opacity 0.2s ease-in-out; pointer-events: none;
+        }
+        .room-box:hover .tooltip-card { visibility: visible; opacity: 1; }
+        .tooltip-title { font-weight: 800; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 4px; margin-bottom: 6px; font-size: 0.9rem;}
+        .tooltip-row { font-size: 0.8rem; margin-bottom: 4px; color: #cbd5e1; }
+    </style>
     """, unsafe_allow_html=True)
 
-    # 1. Compact Header (Date Picker)
-    col_d1, col_d2 = st.columns([2, 4])
-    with col_d1:
-        selected_date = st.date_input("🗓️ Matrix Date", datetime.now().date(), label_visibility="collapsed")
+    # 1. Date Picker
+    selected_date = st.date_input("🗓️ Select Matrix Date", datetime.now().date())
 
-   # 2. SQL Query fetching all details (Notes column removed from SQL to fix the crash)
+    # 2. SQL Query
     rooms_df = fetch_dataframe("""
         SELECT 
             f.facility_id, 
@@ -220,12 +211,11 @@ if menu == "💻 Live Room Matrix Grid":
         LEFT JOIN guests g ON b.guest_id = g.guest_id
         ORDER BY f.facility_id;
     """)
+
     if rooms_df is not None and not rooms_df.empty:
-        # 3. Clean Duplicate Rooms
         rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
         rooms_df = rooms_df.drop_duplicates(subset=['facility_id'], keep='first').reset_index(drop=True)
 
-        # 4. Dynamic Status Logic
         def get_room_status(row, target_date):
             current_status = str(row.get('status', 'Clean')).strip()
             booking_status = str(row.get('booking_status', '')).strip()
@@ -245,56 +235,30 @@ if menu == "💻 Live Room Matrix Grid":
 
         rooms_df['display_status'] = rooms_df.apply(lambda row: get_room_status(row, selected_date), axis=1)
 
-        # 5. Compact Top KPI Bar
+        # 3. Metric Bar
         c1, c2, c3, c4, c5, c6 = st.columns(6)
-        c1.metric("Total", len(rooms_df))
+        c1.metric("Total Assets", len(rooms_df))
         c2.metric("🟢 Clean", len(rooms_df[rooms_df['display_status'].isin(['Clean', 'Inspected'])]))
         c3.metric("🔴 Occupied", len(rooms_df[rooms_df['display_status'] == 'Occupied']))
         c4.metric("🟠 Upcoming", len(rooms_df[rooms_df['display_status'] == 'Upcoming']))
         c5.metric("🟡 Dirty", len(rooms_df[rooms_df['display_status'] == 'Dirty']))
         c6.metric("⚪ OOO", len(rooms_df[rooms_df['display_status'] == 'OOO']))
-        st.markdown("<hr style='margin: 10px 0px;'>", unsafe_allow_html=True)
-
-        # 6. GENERATE THE NO-SCROLL FLEX MATRIX WITH HOVER TOOLTIPS
-        html_grid = "<div class='matrix-container'>"
         
+        st.divider()
+
+        # 4. Clean Inline HTML Rendering
+        grid_items = []
         for _, row in rooms_df.iterrows():
             room_no = row['facility_id']
             status = row['display_status']
-            guest = row.get('guest_name', '')
-            checkout = row.get('check_out', '')
-            notes = row.get('notes', '')
-            
-            # Format Tooltip Text
-            checkout_str = str(checkout)[:10] if pd.notnull(checkout) and checkout else "--"
-            guest_str = str(guest).title() if pd.notnull(guest) and guest else "No Guest Details"
-            
-            notes_html = ""
-            if pd.notnull(notes) and str(notes).strip() != "" and str(notes).strip() != "None":
-                notes_html = f"<div class='tooltip-notes'>📌 {str(notes)}</div>"
+            guest = str(row.get('guest_name', '')).title() if pd.notnull(row.get('guest_name')) and row.get('guest_name') else "No Guest Details"
+            checkout = str(row.get('check_out', ''))[:10] if pd.notnull(row.get('check_out')) and row.get('check_out') else "--"
 
-            # Create the Tooltip Div
-            tooltip_content = f"""
-            <div class='tooltip-card'>
-                <div class='tooltip-title'>Room {room_no} • {status}</div>
-                <div class='tooltip-row'>👤 <b>Name:</b> {guest_str}</div>
-                <div class='tooltip-row'>📤 <b>Check-out:</b> {checkout_str}</div>
-                {notes_html}
-            </div>
-            """
+            card_html = f"<div class='room-box status-{status}'><div class='room-number'>{room_no}</div><div class='tooltip-card'><div class='tooltip-title'>Room {room_no} • {status}</div><div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div><div class='tooltip-row'>📤 <b>Check-out:</b> {checkout}</div></div></div>"
+            grid_items.append(card_html)
 
-            # Add to Grid
-            html_grid += f"""
-            <div class='room-box status-{status}'>
-                <div class='room-number'>{room_no}</div>
-                {tooltip_content}
-            </div>
-            """
-        
-        html_grid += "</div>"
-        
-        # Render the complete HTML Grid
-        st.markdown(html_grid, unsafe_allow_html=True)
+        full_grid_html = f"<div class='matrix-container'>{''.join(grid_items)}</div>"
+        st.markdown(full_grid_html, unsafe_allow_html=True)
 
     else:
         st.warning("⚠️ Database se facilities data load nahi ho paya.")
