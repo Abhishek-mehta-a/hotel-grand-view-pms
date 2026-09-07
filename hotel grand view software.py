@@ -423,10 +423,12 @@ elif menu == "🔑 Guest Check-In":
 
                                 # Room Status 'Occupied' karein
                                 execute_query("UPDATE facilities SET status = 'Occupied' WHERE facility_id = %s;", (r_id,))
-
-                            st.success(f"🎉 Check-In Successful! Guest '{primary_guest_name}' allocated rooms: {', '.join(selected_rooms)}")
-                            st.rerun()
-
+                                st.success(f"🎉 Check-In Successful! Guest '{primary_guest_name}' allocated rooms: {', '.join(selected_rooms)}")
+                                import time
+                                time.sleep(1)
+                                st.session_state['menu'] = "💻 Live Room Matrix Grid"
+                                st.rerun()
+                            
                         except Exception as e:
                             st.error(f"Error during check-in: {e}")
 
