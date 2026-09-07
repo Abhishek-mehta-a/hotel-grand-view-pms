@@ -84,40 +84,71 @@ if menu == "🎛️ Live Room Matrix Grid":
     # SQL Query
     rooms_df = fetch_dataframe("""
         SELECT 
-            f.facility_id, 
-            f.facility_type, 
-            f.base_mrp, 
+            f.facility_id,
+            f.facility_type,
+            f.base_mrp,
             f.status,
             g.primary_guest_name AS guest_name,
-            b.check_out
+            b.check_out,
+            b.check_in,
+            b.status AS booking_status
         FROM facilities f
-        LEFT JOIN bookings b ON f.facility_id = b.facility_id AND b.status = 'Active'
+        LEFT JOIN bookings b ON f.facility_id = b.facility_id AND b.status IN ('Active', 'Checked-In', 'Scheduled')
         LEFT JOIN guests g ON b.guest_id = g.guest_id
         ORDER BY f.facility_id;
     """)
     # SQL Query ke theek neeche ye code rakhein:
-    
-    # 1. Hidden spaces ko clean karein (taaki '304 ' aur '304' same ho jayein)
-    rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
+    # 1. Date Filter Selection
+    selected_date = st.date_input("📅 Select Matrix Date", datetime.date.today())
 
-    # 2. Duplicates remove karke index reset karein
+    # 2. Spaces Clean & Duplicate Removal Fix
+    rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
     rooms_df = rooms_df.drop_duplicates(subset=['facility_id'], keep='first').reset_index(drop=True)
 
-    # 🔥 DUPLICATE ROOMS FIX (Ye line saare extra cards ko dhyan se filter kar degi)
-    rooms_df = rooms_df.drop_duplicates(subset=['facility_id'], keep='first')
-    c1, c2, c3, c4, c5 = st.columns(5)
+    # 3. Dynamic Color & Status Logic (OOO + Upcoming Included)
+    def get_room_color_and_status(row, target_date):
+        current_status = str(row.get('status', 'Clean')).strip()
+        booking_status = str(row.get('booking_status', '')).strip()
+        check_in_val = row.get('check_in')
+
+        is_upcoming = False
+        if check_in_val and pd.notnull(check_in_val):
+            check_in_date = pd.to_datetime(check_in_val).date()
+            if check_in_date == target_date and booking_status != 'Checked-In':
+                is_upcoming = True
+
+        # Priority Check Logic
+        if current_status == 'OOO':
+            return 'OOO', '#374151'  # Slate Gray (Out Of Order)
+        elif current_status == 'Occupied' or booking_status == 'Checked-In':
+            return 'Occupied', '#701a1e'  # Dark Red
+        elif is_upcoming or booking_status in ['Scheduled', 'Upcoming']:
+            return 'Upcoming', '#b45309'  # Orange / Amber
+        elif current_status == 'Dirty':
+            return 'Dirty', '#854d0e'  # Dark Yellow
+        else:
+            return current_status if current_status in ['Clean', 'Inspected'] else 'Clean', '#064e3b'  # Dark Green
+
+    # Apply Logic
+    rooms_df[['display_status', 'card_color']] = rooms_df.apply(
+        lambda r: pd.Series(get_room_color_and_status(r, selected_date)), axis=1
+    )
+
+    # 4. Top KPI Metric Bar (6 Columns)
+    c1, c2, c3, c4, c5, c6 = st.columns(6)
     c1.metric("Total Assets", len(rooms_df))
-    c2.metric("🟢 Clean/Inspected", len(rooms_df[rooms_df['status'].isin(['Clean', 'Inspected'])]))
-    c3.metric("🔴 Occupied", len(rooms_df[rooms_df['status'] == 'Occupied']))
-    c4.metric("🟡 Dirty", len(rooms_df[rooms_df['status'] == 'Dirty']))
-    c5.metric("⚪ OOO", len(rooms_df[rooms_df['status'] == 'OOO']))
-    
+    c2.metric("🟢 Clean", len(rooms_df[rooms_df['display_status'].isin(['Clean', 'Inspected'])]))
+    c3.metric("🔴 Occupied", len(rooms_df[rooms_df['display_status'] == 'Occupied']))
+    c4.metric("🟠 Upcoming", len(rooms_df[rooms_df['display_status'] == 'Upcoming']))
+    c5.metric("🟡 Dirty", len(rooms_df[rooms_df['display_status'] == 'Dirty']))
+    c6.metric("⚪ OOO", len(rooms_df[rooms_df['display_status'] == 'OOO']))
+
     st.divider()
-    cols = st.columns(4)
+    cols = st.columns(5)
 
     # enumerate use karne se grid index hamesha sahi sequence me chalega
     for idx, (_, row) in enumerate(rooms_df.iterrows()):
-        col = cols[idx % 4]
+        col = cols[idx % 5]
         status = row['status']
 
         if status == "Occupied" and pd.notna(row['guest_name']):
