@@ -3,7 +3,7 @@ import pandas as pd
 from datetime import datetime, date, timedelta
 import os
 import time
-
+menu = None
 # Custom Module Imports (Ye missing the)
 from database import fetch_dataframe, execute_query, log_audit_action
 from auth import login_user, logout_user, get_user_permissions
