@@ -155,13 +155,17 @@ st.markdown("""
     </div>
 """, unsafe_allow_html=True)
 
-# MODULE 2: LIVE ROOM MATRIX GRID
-if menu == "🎛️ Live Room Matrix Grid":
-    # SQL Query
+# ==================== MODULE 2: LIVE ROOM MATRIX GRID ====================
+if menu == "💻 Live Room Matrix Grid":
+    
+    # 1. Matrix Date Picker
+    selected_date = st.date_input("🗓️ Select Matrix Date", datetime.now().date())
+
+    # 2. SQL Query
     rooms_df = fetch_dataframe("""
         SELECT 
-            f.facility_id,
-            f.facility_type,
+            f.facility_id, 
+            f.facility_type, 
             f.base_mrp,
             f.status,
             g.primary_guest_name AS guest_name,
@@ -173,79 +177,79 @@ if menu == "🎛️ Live Room Matrix Grid":
         LEFT JOIN guests g ON b.guest_id = g.guest_id
         ORDER BY f.facility_id;
     """)
-    # SQL Query ke theek neeche ye code rakhein:
-    # 1. Date Filter Selection
-    selected_date = st.date_input("📅 Select Matrix Date", datetime.now().date())
 
-    # 2. Spaces Clean & Duplicate Removal Fix
-    rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
-    rooms_df = rooms_df.drop_duplicates(subset=['facility_id'], keep='first').reset_index(drop=True)
+    if rooms_df is not None and not rooms_df.empty:
+        # 3. Spaces Clean & Duplicate Removal Fix
+        rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
+        rooms_df = rooms_df.drop_duplicates(subset=['facility_id'], keep='first').reset_index(drop=True)
 
-    # 3. Dynamic Color & Status Logic (OOO + Upcoming Included)
-    def get_room_color_and_status(row, target_date):
-        current_status = str(row.get('status', 'Clean')).strip()
-        booking_status = str(row.get('booking_status', '')).strip()
-        check_in_val = row.get('check_in')
+        # 4. Dynamic Color & Status Logic (OOO + Upcoming Included)
+        def get_room_color_and_status(row, target_date):
+            current_status = str(row.get('status', 'Clean')).strip()
+            booking_status = str(row.get('booking_status', '')).strip()
+            check_in_val = row.get('check_in')
 
-        is_upcoming = False
-        if check_in_val and pd.notnull(check_in_val):
-            check_in_date = pd.to_datetime(check_in_val).date()
-            if check_in_date == target_date and booking_status != 'Checked-In':
-                is_upcoming = True
+            is_upcoming = False
+            if check_in_val and pd.notnull(check_in_val):
+                check_in_date = pd.to_datetime(check_in_val).date()
+                if check_in_date == target_date and booking_status != 'Checked-In':
+                    is_upcoming = True
 
-        # Priority Check Logic
-        if current_status == 'OOO':
-            return 'OOO', '#374151'  # Slate Gray (Out Of Order)
-        elif current_status == 'Occupied' or booking_status == 'Checked-In':
-            return 'Occupied', '#701a1e'  # Dark Red
-        elif is_upcoming or booking_status in ['Scheduled', 'Upcoming']:
-            return 'Upcoming', '#b45309'  # Orange / Amber
-        elif current_status == 'Dirty':
-            return 'Dirty', '#854d0e'  # Dark Yellow
-        else:
-            return current_status if current_status in ['Clean', 'Inspected'] else 'Clean', '#064e3b'  # Dark Green
+            # Priority Check Logic
+            if current_status == 'OOO':
+                return 'OOO'
+            elif current_status == 'Occupied' or booking_status == 'Checked-In':
+                return 'Occupied'
+            elif is_upcoming or booking_status in ['Scheduled', 'Upcoming']:
+                return 'Upcoming'
+            elif current_status == 'Dirty':
+                return 'Dirty'
+            else:
+                return current_status if current_status in ['Clean', 'Inspected'] else 'Clean'
 
-    # Apply Logic
-    rooms_df[['display_status', 'card_color']] = rooms_df.apply(
-        lambda r: pd.Series(get_room_color_and_status(r, selected_date)), axis=1
-    )
+        # Apply Function (Fixed to assign single column safely)
+        rooms_df['display_status'] = rooms_df.apply(lambda row: get_room_color_and_status(row, selected_date), axis=1)
 
-    # 4. Top KPI Metric Bar (6 Columns)
-    c1, c2, c3, c4, c5, c6 = st.columns(6)
-    c1.metric("Total Assets", len(rooms_df))
-    c2.metric("🟢 Clean", len(rooms_df[rooms_df['display_status'].isin(['Clean', 'Inspected'])]))
-    c3.metric("🔴 Occupied", len(rooms_df[rooms_df['display_status'] == 'Occupied']))
-    c4.metric("🟠 Upcoming", len(rooms_df[rooms_df['display_status'] == 'Upcoming']))
-    c5.metric("🟡 Dirty", len(rooms_df[rooms_df['display_status'] == 'Dirty']))
-    c6.metric("⚪ OOO", len(rooms_df[rooms_df['display_status'] == 'OOO']))
+        # 5. Top KPI Metric Bar (6 Columns)
+        c1, c2, c3, c4, c5, c6 = st.columns(6)
+        c1.metric("Total Assets", len(rooms_df))
+        c2.metric("🟢 Clean", len(rooms_df[rooms_df['display_status'].isin(['Clean', 'Inspected'])]))
+        c3.metric("🔴 Occupied", len(rooms_df[rooms_df['display_status'] == 'Occupied']))
+        c4.metric("🟠 Upcoming", len(rooms_df[rooms_df['display_status'] == 'Upcoming']))
+        c5.metric("🟡 Dirty", len(rooms_df[rooms_df['display_status'] == 'Dirty']))
+        c6.metric("⚪ OOO", len(rooms_df[rooms_df['display_status'] == 'OOO']))
 
- # ==================== UPCOMING BOOKINGS QUICK VIEW ====================
-    with st.expander("📋 View All Upcoming Bookings (Latest First)", expanded=False):
-        upcoming_df = fetch_dataframe("""
-            SELECT 
-                b.check_in AS "Check-In Date",
-                b.facility_id AS "Room No",
-                g.primary_guest_name AS "Guest Name",
-                b.check_out AS "Check-Out Date",
-                b.status AS "Status"
-            FROM bookings b
-            LEFT JOIN guests g ON b.guest_id = g.guest_id
-            WHERE b.status IN ('Scheduled', 'Upcoming')
-            ORDER BY b.check_in ASC;
-        """)
+        st.divider()
 
-        if upcoming_df is not None and len(upcoming_df) > 0:
-            st.dataframe(upcoming_df, use_container_width=True, hide_index=True)
-        else:
-            st.info("ℹ️ Abhi koi upcoming booking scheduled nahi hai.")
-    
-    st.divider()
-    cols = st.columns(5)
+        # 6. Upcoming Bookings Quick View Panel
+        with st.expander("📋 View All Upcoming Bookings (Latest First)", expanded=False):
+            upcoming_df = fetch_dataframe("""
+                SELECT 
+                    b.check_in AS "Check-In Date",
+                    b.facility_id AS "Room No",
+                    g.primary_guest_name AS "Guest Name",
+                    b.check_out AS "Check-Out Date",
+                    b.status AS "Status"
+                FROM bookings b
+                LEFT JOIN guests g ON b.guest_id = g.guest_id
+                WHERE b.status IN ('Scheduled', 'Upcoming')
+                ORDER BY b.check_in ASC;
+            """)
+
+            if upcoming_df is not None and len(upcoming_df) > 0:
+                st.dataframe(upcoming_df, use_container_width=True, hide_index=True)
+            else:
+                st.info("ℹ️ Abhi koi upcoming booking scheduled nahi hai.")
+
+        st.divider()
+
+        # 7. Grid Display Loop (Sleek Executive Layout)
+        cols = st.columns(5)
         
-    for idx, (_, row) in enumerate(rooms_df.iterrows()):
+        for idx, (_, row) in enumerate(rooms_df.iterrows()):
             col = cols[idx % 5]
             
-            status = row.get('display_status', row.get('status', 'Clean'))
+            status = row['display_status']
             room_no = row['facility_id']
             room_type = row.get('facility_type', 'Room')
             mrp = row.get('base_mrp', 0)
@@ -271,6 +275,8 @@ if menu == "🎛️ Live Room Matrix Grid":
                         {guest_info_html}
                     </div>
                 """, unsafe_allow_html=True)
+    else:
+        st.warning("⚠️ Database se facilities data load nahi ho paya.")
 # MODULE 3: GUEST CHECK-IN
 elif menu == "🔑 Guest Check-In":
         st.title("🔑 Detailed Guest Onboarding")
