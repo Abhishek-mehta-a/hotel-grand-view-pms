@@ -158,10 +158,53 @@ st.markdown("""
 # ==================== MODULE 2: LIVE ROOM MATRIX GRID ====================
 if menu == "💻 Live Room Matrix Grid":
     
-    # 1. Matrix Date Picker
-    selected_date = st.date_input("🗓️ Select Matrix Date", datetime.now().date())
+    # 🌟 PRO CSS: Auto-fitting Grid (No Scroll) + Interactive Hover Tooltips
+    st.markdown("""
+        <style>
+            .matrix-container { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 15px; justify-content: flex-start; }
+            .room-box {
+                position: relative; width: 75px; height: 75px; 
+                border-radius: 12px; display: flex; flex-direction: column; 
+                align-items: center; justify-content: center; cursor: pointer;
+                box-shadow: 0 4px 8px rgba(0,0,0,0.2); transition: transform 0.2s, box-shadow 0.2s;
+            }
+            .room-box:hover { transform: scale(1.08); z-index: 50; box-shadow: 0 8px 16px rgba(0,0,0,0.4); }
+            .room-number { font-size: 1.5rem; font-weight: 900; color: #FFFFFF; text-shadow: 1px 1px 2px rgba(0,0,0,0.3); }
+            
+            /* Premium Colors */
+            .status-Clean { background: linear-gradient(135deg, #059669, #047857); border: 2px solid #34d399; }
+            .status-Occupied { background: linear-gradient(135deg, #dc2626, #b91c1c); border: 2px solid #f87171; }
+            .status-Upcoming { background: linear-gradient(135deg, #2563eb, #1d4ed8); border: 2px solid #60a5fa; }
+            .status-Dirty { background: linear-gradient(135deg, #d97706, #b45309); border: 2px solid #fbbf24; }
+            .status-OOO { background: linear-gradient(135deg, #475569, #334155); border: 2px solid #94a3b8; }
 
-    # 2. SQL Query
+            /* Modern Hover Popup (Tooltip) */
+            .room-box .tooltip-card {
+                visibility: hidden; opacity: 0; width: 220px; 
+                background: #0f172a; color: #f8fafc; text-align: left; 
+                border-radius: 8px; padding: 12px; position: absolute; 
+                z-index: 100; bottom: 115%; left: 50%; transform: translateX(-50%);
+                box-shadow: 0 10px 25px rgba(0, 0, 0, 0.6); border: 1px solid #334155;
+                transition: opacity 0.3s, visibility 0.3s; pointer-events: none;
+            }
+            .room-box:hover .tooltip-card { visibility: visible; opacity: 1; }
+            .room-box .tooltip-card::after { /* Arrow pointing down */
+                content: ""; position: absolute; top: 100%; left: 50%;
+                margin-left: -6px; border-width: 6px; border-style: solid;
+                border-color: #0f172a transparent transparent transparent;
+            }
+            .tooltip-title { font-weight: 800; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 6px; margin-bottom: 8px; font-size: 0.95rem;}
+            .tooltip-row { font-size: 0.8rem; margin-bottom: 4px; color: #cbd5e1; }
+            .tooltip-notes { font-size: 0.75rem; color: #fde047; margin-top: 8px; font-style: italic; background: rgba(253,224,71,0.1); padding: 6px; border-radius: 4px; border-left: 2px solid #fde047;}
+        </style>
+    """, unsafe_allow_html=True)
+
+    # 1. Compact Header (Date Picker)
+    col_d1, col_d2 = st.columns([2, 4])
+    with col_d1:
+        selected_date = st.date_input("🗓️ Matrix Date", datetime.now().date(), label_visibility="collapsed")
+
+    # 2. SQL Query fetching all details
     rooms_df = fetch_dataframe("""
         SELECT 
             f.facility_id, 
@@ -171,7 +214,8 @@ if menu == "💻 Live Room Matrix Grid":
             g.primary_guest_name AS guest_name,
             b.check_out,
             b.check_in,
-            b.status AS booking_status
+            b.status AS booking_status,
+            b.notes
         FROM facilities f
         LEFT JOIN bookings b ON f.facility_id = b.facility_id AND b.status IN ('Active', 'Checked-In', 'Scheduled')
         LEFT JOIN guests g ON b.guest_id = g.guest_id
@@ -179,12 +223,12 @@ if menu == "💻 Live Room Matrix Grid":
     """)
 
     if rooms_df is not None and not rooms_df.empty:
-        # 3. Spaces Clean & Duplicate Removal Fix
+        # 3. Clean Duplicate Rooms
         rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
         rooms_df = rooms_df.drop_duplicates(subset=['facility_id'], keep='first').reset_index(drop=True)
 
-        # 4. Dynamic Color & Status Logic (OOO + Upcoming Included)
-        def get_room_color_and_status(row, target_date):
+        # 4. Dynamic Status Logic
+        def get_room_status(row, target_date):
             current_status = str(row.get('status', 'Clean')).strip()
             booking_status = str(row.get('booking_status', '')).strip()
             check_in_val = row.get('check_in')
@@ -195,86 +239,65 @@ if menu == "💻 Live Room Matrix Grid":
                 if check_in_date == target_date and booking_status != 'Checked-In':
                     is_upcoming = True
 
-            # Priority Check Logic
-            if current_status == 'OOO':
-                return 'OOO'
-            elif current_status == 'Occupied' or booking_status == 'Checked-In':
-                return 'Occupied'
-            elif is_upcoming or booking_status in ['Scheduled', 'Upcoming']:
-                return 'Upcoming'
-            elif current_status == 'Dirty':
-                return 'Dirty'
-            else:
-                return current_status if current_status in ['Clean', 'Inspected'] else 'Clean'
+            if current_status == 'OOO': return 'OOO'
+            elif current_status == 'Occupied' or booking_status == 'Checked-In': return 'Occupied'
+            elif is_upcoming or booking_status in ['Scheduled', 'Upcoming']: return 'Upcoming'
+            elif current_status == 'Dirty': return 'Dirty'
+            else: return current_status if current_status in ['Clean', 'Inspected'] else 'Clean'
 
-        # Apply Function (Fixed to assign single column safely)
-        rooms_df['display_status'] = rooms_df.apply(lambda row: get_room_color_and_status(row, selected_date), axis=1)
+        rooms_df['display_status'] = rooms_df.apply(lambda row: get_room_status(row, selected_date), axis=1)
 
-        # 5. Top KPI Metric Bar (6 Columns)
+        # 5. Compact Top KPI Bar
         c1, c2, c3, c4, c5, c6 = st.columns(6)
-        c1.metric("Total Assets", len(rooms_df))
+        c1.metric("Total", len(rooms_df))
         c2.metric("🟢 Clean", len(rooms_df[rooms_df['display_status'].isin(['Clean', 'Inspected'])]))
         c3.metric("🔴 Occupied", len(rooms_df[rooms_df['display_status'] == 'Occupied']))
         c4.metric("🟠 Upcoming", len(rooms_df[rooms_df['display_status'] == 'Upcoming']))
         c5.metric("🟡 Dirty", len(rooms_df[rooms_df['display_status'] == 'Dirty']))
         c6.metric("⚪ OOO", len(rooms_df[rooms_df['display_status'] == 'OOO']))
+        st.markdown("<hr style='margin: 10px 0px;'>", unsafe_allow_html=True)
 
-        st.divider()
-
-        # 6. Upcoming Bookings Quick View Panel
-        with st.expander("📋 View All Upcoming Bookings (Latest First)", expanded=False):
-            upcoming_df = fetch_dataframe("""
-                SELECT 
-                    b.check_in AS "Check-In Date",
-                    b.facility_id AS "Room No",
-                    g.primary_guest_name AS "Guest Name",
-                    b.check_out AS "Check-Out Date",
-                    b.status AS "Status"
-                FROM bookings b
-                LEFT JOIN guests g ON b.guest_id = g.guest_id
-                WHERE b.status IN ('Scheduled', 'Upcoming')
-                ORDER BY b.check_in ASC;
-            """)
-
-            if upcoming_df is not None and len(upcoming_df) > 0:
-                st.dataframe(upcoming_df, use_container_width=True, hide_index=True)
-            else:
-                st.info("ℹ️ Abhi koi upcoming booking scheduled nahi hai.")
-
-        st.divider()
-
-        # 7. Grid Display Loop (Sleek Executive Layout)
-        cols = st.columns(5)
+        # 6. GENERATE THE NO-SCROLL FLEX MATRIX WITH HOVER TOOLTIPS
+        html_grid = "<div class='matrix-container'>"
         
-        for idx, (_, row) in enumerate(rooms_df.iterrows()):
-            col = cols[idx % 5]
-            
-            status = row['display_status']
+        for _, row in rooms_df.iterrows():
             room_no = row['facility_id']
-            room_type = row.get('facility_type', 'Room')
-            mrp = row.get('base_mrp', 0)
+            status = row['display_status']
             guest = row.get('guest_name', '')
+            checkout = row.get('check_out', '')
+            notes = row.get('notes', '')
             
-            # Determine Badge Style
-            badge_class = "badge-clean"
-            if status == 'Occupied': badge_class = "badge-occupied"
-            elif status == 'Upcoming': badge_class = "badge-upcoming"
-            elif status == 'Dirty': badge_class = "badge-dirty"
-            elif status == 'OOO': badge_class = "badge-ooo"
+            # Format Tooltip Text
+            checkout_str = str(checkout)[:10] if pd.notnull(checkout) and checkout else "--"
+            guest_str = str(guest).title() if pd.notnull(guest) and guest else "No Guest Details"
+            
+            notes_html = ""
+            if pd.notnull(notes) and str(notes).strip() != "" and str(notes).strip() != "None":
+                notes_html = f"<div class='tooltip-notes'>📌 {str(notes)}</div>"
 
-            guest_info_html = f"<div style='font-size:0.75rem; color:#CBD5E1; margin-top:4px;'>👤 {str(guest)[:16]}</div>" if guest and pd.notnull(guest) else ""
+            # Create the Tooltip Div
+            tooltip_content = f"""
+            <div class='tooltip-card'>
+                <div class='tooltip-title'>Room {room_no} • {status}</div>
+                <div class='tooltip-row'>👤 <b>Name:</b> {guest_str}</div>
+                <div class='tooltip-row'>📤 <b>Check-out:</b> {checkout_str}</div>
+                {notes_html}
+            </div>
+            """
 
-            with col:
-                st.markdown(f"""
-                    <div class="room-card">
-                        <div style="display:flex; justify-content:space-between; align-items:center;">
-                            <span style="font-size:1.1rem; font-weight:800; color:#F8FAFC;">{room_no}</span>
-                            <span class="badge {badge_class}">{status}</span>
-                        </div>
-                        <div style="font-size:0.75rem; color:#64748B; margin-top:2px;">{room_type} • ₹{mrp}/day</div>
-                        {guest_info_html}
-                    </div>
-                """, unsafe_allow_html=True)
+            # Add to Grid
+            html_grid += f"""
+            <div class='room-box status-{status}'>
+                <div class='room-number'>{room_no}</div>
+                {tooltip_content}
+            </div>
+            """
+        
+        html_grid += "</div>"
+        
+        # Render the complete HTML Grid
+        st.markdown(html_grid, unsafe_allow_html=True)
+
     else:
         st.warning("⚠️ Database se facilities data load nahi ho paya.")
 # MODULE 3: GUEST CHECK-IN
