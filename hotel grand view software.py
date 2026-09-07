@@ -144,27 +144,26 @@ if menu == "🎛️ Live Room Matrix Grid":
     c5.metric("🟡 Dirty", len(rooms_df[rooms_df['display_status'] == 'Dirty']))
     c6.metric("⚪ OOO", len(rooms_df[rooms_df['display_status'] == 'OOO']))
 
-# Line 145 par paste karein:
+ # ==================== UPCOMING BOOKINGS QUICK VIEW ====================
     with st.expander("📋 View All Upcoming Bookings (Latest First)", expanded=False):
         upcoming_df = fetch_dataframe("""
             SELECT 
                 b.check_in AS "Check-In Date",
                 b.facility_id AS "Room No",
                 g.primary_guest_name AS "Guest Name",
-                g.mobile_number AS "Mobile",
                 b.check_out AS "Check-Out Date",
-                b.advance_paid AS "Advance Paid (₹)",
                 b.status AS "Status"
             FROM bookings b
-            JOIN guests g ON b.guest_id = g.guest_id
+            LEFT JOIN guests g ON b.guest_id = g.guest_id
             WHERE b.status IN ('Scheduled', 'Upcoming')
-            ORDER BY b.check_in ASC, b.booking_id DESC;
+            ORDER BY b.check_in ASC;
         """)
 
-        if len(upcoming_df) > 0:
+        if upcoming_df is not None and len(upcoming_df) > 0:
             st.dataframe(upcoming_df, use_container_width=True, hide_index=True)
         else:
             st.info("ℹ️ Abhi koi upcoming booking scheduled nahi hai.")
+    
     st.divider()
     cols = st.columns(5)
 
