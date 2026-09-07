@@ -274,34 +274,34 @@ if menu == "💻 Live Room Matrix Grid":
         st.divider()
 
      # 4. Clean Inline Matrix Grid
-        grid_items = []
+    grid_items = []
 
-        for _, row in rooms_df.iterrows():
-            room_no = row['facility_id']
-            status = row['display_status']
-            guest = str(row.get('guest_name', '')).title() if pd.notnull(row.get('guest_name')) and row.get('guest_name') else "No Guest Details"
-            checkout = str(row.get('check_out', ''))[:10] if pd.notnull(row.get('check_out')) and str(row.get('check_out')).strip() != '' else "--"
-            source = str(row.get('booking_source', 'Direct / Walk-In')) if pd.notnull(row.get('booking_source')) else "Direct / Walk-In"
-            notes = str(row.get('notes', '')).strip() if pd.notnull(row.get('notes')) else ""
-            
-            notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📌 <b>Note:</b> {notes}</div>" if notes and notes != "None" else ""
+    for _, row in rooms_df.iterrows():
+        room_no = row['facility_id']
+        status = str(row.get('display_status', row.get('status', 'Clean'))).lower().strip()
+        
+        # Details extract karein
+        g_name = row.get('guest_name')
+        guest = str(g_name).title() if pd.notnull(g_name) and str(g_name).strip() not in ['', 'None', 'nan'] else 'N/A'
+        
+        c_out = row.get('check_out')
+        checkout = str(c_out)[:10] if pd.notnull(c_out) and str(c_out).strip() not in ['', 'None', 'nan'] else 'N/A'
+        
+        b_src = row.get('booking_source')
+        source = str(b_src) if pd.notnull(b_src) and str(b_src).strip() not in ['', 'None', 'nan'] else 'Direct / Walk-In'
+        
+        b_notes = row.get('notes')
+        notes = str(b_notes).strip() if pd.notnull(b_notes) and str(b_notes).strip() not in ['', 'None', 'nan'] else ''
 
-            card_html = card_html = f"""
-        <div class='room-box status-{status}'>
-            <div class='room-number'>{room_no}</div>
-            <div class='room-tooltip'>
-                <div class='tooltip-row'>🚪 <b>Room:</b> {room_no}</div>
-                <div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>
-                <div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>
-                <div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>
-                {notes_html}
-            </div>
-        </div>
-        """
+        notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📝 <b>Notes:</b> {notes}</div>" if notes else ""
 
+        card_html = f"""<div class='room-box status-{status}'><div class='room-number'>{room_no}</div><div class='room-tooltip'><div class='tooltip-row'>🚪 <b>Room:</b> {room_no}</div><div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div><div class='tooltip-row'>🌐 <b>Source:</b> {source}</div><div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>{notes_html}</div></div>"""
+
+        grid_items.append(card_html)
+
+    if grid_items:
         full_grid_html = f"<div class='matrix-container'>{''.join(grid_items)}</div>"
         st.markdown(full_grid_html, unsafe_allow_html=True)
-
     else:
         st.warning("⚠️ Database se facilities data load nahi ho paya.")
 # MODULE 3: GUEST CHECK-IN
