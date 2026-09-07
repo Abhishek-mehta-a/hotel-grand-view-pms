@@ -4,17 +4,17 @@ from psycopg2 import pool
 import pandas as pd
 from contextlib import contextmanager
 
-DB_CONFIG = {
-    "host": st.secrets["DB_HOST"],
-    "database": st.secrets["DB_NAME"],
-    "user": st.secrets["DB_USER"],
-    "password": st.secrets["DB_PASSWORD"],
-    "port": st.secrets["DB_PORT"]
-}
-
 try:
+    DB_CONFIG = {
+        "host": st.secrets["DB_HOST"],
+        "database": st.secrets["DB_NAME"],
+        "user": st.secrets["DB_USER"],
+        "password": st.secrets["DB_PASSWORD"],
+        "port": st.secrets["DB_PORT"]
+    }
     connection_pool = psycopg2.pool.SimpleConnectionPool(1, 20, **DB_CONFIG)
 except Exception as e:
+    st.error(f"Asli Database Error ye hai: {e}")
     connection_pool = None
 
 @contextmanager
