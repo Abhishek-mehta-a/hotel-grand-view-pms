@@ -118,25 +118,26 @@ with st.sidebar:
             <span style="color: #64748B; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em;">Luxury Hospitality Suite</span>
         </div>
     """, unsafe_allow_html=True)
-
 st.sidebar.title(f"👤 {current_user['username']}")
 st.sidebar.caption(f"Role: {current_user['role']}")
+
 if st.sidebar.button("Logout"):
     logout_user()
     st.rerun()
 
-    options =[
-        "💻 Live Room Matrix Grid",
-        "📅 Advance Booking Scheduler",
-        "🔑 Guest Check-In",
-        "🍽️ Room Service & KOT",
-        "🧾 Checkout & GST Billing",
-        "🧹 Housekeeping & OOO Control",
-        "💸 Operational Expenses",
-        "📊 Audit Logs & Night Audit"
-    ]
-    menu = st.sidebar.radio("Main Navigation", options, key="menu")
+# --- Ye block Logout button ke BAHAR hona chahiye ---
+options = [
+    "💻 Live Room Matrix Grid",
+    "📅 Advance Booking Scheduler",
+    "🔑 Guest Check-In",
+    "🍽️ Room Service & KOT",
+    "🧾 Checkout & GST Billing",
+    "🧹 Housekeeping & OOO Control",
+    "💸 Operational Expenses",
+    "📊 Audit Logs & Night Audit"
+]
 
+menu = st.sidebar.radio("Main Navigation", options, key="menu")
 # ==================== TOP BRANDING BANNER ====================
 st.markdown("""
     <div class="top-brand-header">
