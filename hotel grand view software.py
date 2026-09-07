@@ -226,21 +226,19 @@ if menu == "💻 Live Room Matrix Grid":
         f.facility_type,
         f.base_mrp,
         f.status,
-        COALESCE(b.primary_guest_name, g.guest_name) AS guest_name,
-        COALESCE(b.check_out, b.expected_check_out) AS check_out,
+        b.booking_id,
+        b.primary_guest_name AS guest_name,
+        b.expected_check_out AS check_out,
         b.check_in,
-        b.status AS booking_status,
         b.booking_source,
-        b.notes
+        b.notes,
+        b.status AS booking_status
     FROM facilities f
     LEFT JOIN bookings b 
         ON f.facility_id = b.facility_id 
         AND b.status IN ('Active', 'Checked-In', 'Scheduled')
-    LEFT JOIN guests g 
-        ON b.guest_id = g.guest_id
     ORDER BY f.facility_id;
 """)
-
     if rooms_df is not None and not rooms_df.empty:
         rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
         rooms_df = rooms_df.drop_duplicates(subset=['facility_id'], keep='first').reset_index(drop=True)
