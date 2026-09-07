@@ -99,7 +99,7 @@ if menu == "🎛️ Live Room Matrix Grid":
     """)
     # SQL Query ke theek neeche ye code rakhein:
     # 1. Date Filter Selection
-    selected_date = st.date_input("📅 Select Matrix Date", datetime.date.today())
+    selected_date = st.date_input("📅 Select Matrix Date", datetime.now().date())
 
     # 2. Spaces Clean & Duplicate Removal Fix
     rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
