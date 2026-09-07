@@ -1,6 +1,6 @@
 import streamlit as st
 import pandas as pd
-from datetime import datetime, date
+from datetime import datetime, date, timedelta
 import os
 import time
 
@@ -71,6 +71,7 @@ if st.sidebar.button("Logout"):
 
 menu = st.sidebar.radio("Main Navigation", [
     "🎛️ Live Room Matrix Grid",
+    "📅 Advance Booking Scheduler",
     "🔑 Guest Check-In",
     "🍽️ Room Service & KOT",
     "🚪 Checkout & GST Billing",
@@ -143,6 +144,27 @@ if menu == "🎛️ Live Room Matrix Grid":
     c5.metric("🟡 Dirty", len(rooms_df[rooms_df['display_status'] == 'Dirty']))
     c6.metric("⚪ OOO", len(rooms_df[rooms_df['display_status'] == 'OOO']))
 
+# Line 145 par paste karein:
+    with st.expander("📋 View All Upcoming Bookings (Latest First)", expanded=False):
+        upcoming_df = fetch_dataframe("""
+            SELECT 
+                b.check_in AS "Check-In Date",
+                b.facility_id AS "Room No",
+                g.primary_guest_name AS "Guest Name",
+                g.mobile_number AS "Mobile",
+                b.check_out AS "Check-Out Date",
+                b.advance_paid AS "Advance Paid (₹)",
+                b.status AS "Status"
+            FROM bookings b
+            JOIN guests g ON b.guest_id = g.guest_id
+            WHERE b.status IN ('Scheduled', 'Upcoming')
+            ORDER BY b.check_in ASC, b.booking_id DESC;
+        """)
+
+        if len(upcoming_df) > 0:
+            st.dataframe(upcoming_df, use_container_width=True, hide_index=True)
+        else:
+            st.info("ℹ️ Abhi koi upcoming booking scheduled nahi hai.")
     st.divider()
     cols = st.columns(5)
 
@@ -430,3 +452,65 @@ elif menu == "📊 Audit Logs & Night Audit":
     if user_perms['can_view_financials']:
         st.subheader("System Action Audit Logs")
         st.dataframe(fetch_dataframe("SELECT * FROM audit_logs ORDER BY log_id DESC LIMIT 50;"))
+
+# ==================== ADVANCE BOOKING SCHEDULER ====================
+elif menu == "📅 Advance Booking Scheduler":
+    st.subheader("📅 Schedule Advance & Upcoming Bookings")
+    st.info("Yahan se aap future dates ke liye booking schedule kar sakte hain. System duplicate/clash booking ko automatically rok dega.")
+
+    # 1. Fetch Available Rooms
+    rooms_data = fetch_dataframe("SELECT facility_id, facility_type, base_mrp FROM facilities ORDER BY facility_id;")
+    room_list = [f"{row['facility_id']} ({row['facility_type']})" for _, row in rooms_data.iterrows()]
+
+    with st.form("advance_booking_form"):
+        c1, c2 = st.columns(2)
+        with c1:
+            selected_room_str = st.selectbox("Select Room / Facility:", room_list)
+            selected_facility_id = selected_room_str.split()[0] # Extract Room Number
+            check_in_date = st.date_input("Check-In Date:", date.today())
+            check_out_date = st.date_input("Check-Out Date:", date.today() + timedelta(days=1))
+            advance_amount = st.number_input("Advance Payment Received (₹):", min_value=0.0, step=100.0)
+
+        with c2:
+            guest_name = st.text_input("Primary Guest Name *:")
+            mobile_no = st.text_input("Mobile Number *:")
+            purpose_visit = st.selectbox("Purpose of Visit:", ["Business", "Tourist", "Personal", "Other"])
+            payment_mode = st.selectbox("Payment Mode:", ["Cash", "UPI / QR", "Card", "Bank Transfer"])
+
+        submit_btn = st.form_submit_button("🔒 Confirm & Lock Booking")
+
+    if submit_btn:
+        if not guest_name or not mobile_no:
+            st.warning("⚠️ Kripya Guest Name aur Mobile Number zaroor bharein!")
+        elif check_out_date <= check_in_date:
+            st.error("❌ Check-Out Date hamesha Check-In Date ke baad honi chahiye!")
+        else:
+            # 2. DOUBLE BOOKING CHECK QUERY (Date Clash Validation)
+            clash_check = fetch_dataframe(f"""
+                SELECT booking_id FROM bookings 
+                WHERE facility_id = '{selected_facility_id}' 
+                  AND status IN ('Active', 'Checked-In', 'Scheduled')
+                  AND NOT (check_out <= '{check_in_date}' OR check_in >= '{check_out_date}');
+            """)
+
+            if len(clash_check) > 0:
+                st.error(f"❌ ALREADY BOOKED! Room {selected_facility_id} in dates ({check_in_date} se {check_out_date}) me pehle se booked hai. Dusra room select karein.")
+            else:
+                # 3. Insert Guest & Scheduled Booking
+                guest_id_new = f"G-{int(time.time())}"
+                booking_id_new = f"BK-{int(time.time())}"
+
+                # Insert into Guests
+                execute_query(f"""
+                    INSERT INTO guests (guest_id, primary_guest_name, mobile_number, purpose_of_visit)
+                    VALUES ('{guest_id_new}', '{guest_name}', '{mobile_no}', '{purpose_visit}');
+                """)
+
+                # Insert into Bookings with 'Scheduled' status
+                execute_query(f"""
+                    INSERT INTO bookings (booking_id, facility_id, guest_id, check_in, check_out, advance_paid, payment_mode, status)
+                    VALUES ('{booking_id_new}', '{selected_facility_id}', '{guest_id_new}', '{check_in_date}', '{check_out_date}', {advance_amount}, '{payment_mode}', 'Scheduled');
+                """)
+
+                st.success(f"✅ Success! Room {selected_facility_id} is successfully locked for {guest_name} from {check_in_date} to {check_out_date}.")
+                st.balloons()
