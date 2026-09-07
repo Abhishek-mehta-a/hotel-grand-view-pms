@@ -168,7 +168,7 @@ if menu == "💻 Live Room Matrix Grid":
             box-shadow: 0 4px 8px rgba(0,0,0,0.3); transition: all 0.2s ease-in-out;
         }
         .room-box:hover { transform: scale(1.08); z-index: 50; }
-        .room-number { font-size: 1.4rem; font-weight: 900; color: #FFFFFF; }
+        .room-number { font-size: 1.3rem; font-weight: 900; color: #FFFFFF; text-align: center; line-height: 1.1; }
         
         /* Status Color Classes */
         .status-Clean, .status-Inspected { background: linear-gradient(135deg, #059669, #047857); border: 2px solid #34d399; }
@@ -191,11 +191,33 @@ if menu == "💻 Live Room Matrix Grid":
         .tooltip-row { font-size: 0.8rem; margin-bottom: 4px; color: #cbd5e1; }
     </style>
     """, unsafe_allow_html=True)
-
-    # 1. Date Picker
-    selected_date = st.date_input("🗓️ Select Matrix Date", datetime.now().date())
-
-    # 2. SQL Query
+# 1. Top Header Row: Left = Date Picker | Right = Upcoming Bookings
+    hdr_col1, hdr_col2 = st.columns([1, 2])
+    
+    with hdr_col1:
+        selected_date = st.date_input("🗓️ Select Matrix Date", datetime.now().date())
+        
+    with hdr_col2:
+        st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
+        with st.expander("📋 View Upcoming Bookings List", expanded=False):
+            upcoming_df = fetch_dataframe("""
+                SELECT 
+                    b.check_in AS "Check-In",
+                    b.facility_id AS "Room",
+                    g.primary_guest_name AS "Guest Name",
+                    b.check_out AS "Check-Out",
+                    b.status AS "Status"
+                FROM bookings b
+                LEFT JOIN guests g ON b.guest_id = g.guest_id
+                WHERE b.status IN ('Scheduled', 'Upcoming')
+                ORDER BY b.check_in ASC;
+            """)
+            if upcoming_df is not None and not upcoming_df.empty:
+                st.dataframe(upcoming_df, use_container_width=True, hide_index=True)
+            else:
+                st.info("ℹ️ Koi upcoming booking scheduled nahi hai.")
+    
+    # 2. SQL Query for Facilities & Room Details
     rooms_df = fetch_dataframe("""
         SELECT 
             f.facility_id, 
@@ -235,7 +257,7 @@ if menu == "💻 Live Room Matrix Grid":
 
         rooms_df['display_status'] = rooms_df.apply(lambda row: get_room_status(row, selected_date), axis=1)
 
-        # 3. Metric Bar
+        # 3. KPI Metric Bar
         c1, c2, c3, c4, c5, c6 = st.columns(6)
         c1.metric("Total Assets", len(rooms_df))
         c2.metric("🟢 Clean", len(rooms_df[rooms_df['display_status'].isin(['Clean', 'Inspected'])]))
@@ -246,7 +268,7 @@ if menu == "💻 Live Room Matrix Grid":
         
         st.divider()
 
-        # 4. Clean Inline HTML Rendering
+        # 4. Clean Inline Matrix Grid
         grid_items = []
         for _, row in rooms_df.iterrows():
             room_no = row['facility_id']
