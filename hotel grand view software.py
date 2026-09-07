@@ -4,44 +4,90 @@ from datetime import datetime, date, timedelta
 import os
 import time
 
+# Custom Module Imports (Ye missing the)
 from database import fetch_dataframe, execute_query, log_audit_action
 from auth import login_user, logout_user, get_user_permissions
 from services import calculate_taxes, add_kot_order, add_water_bottles, add_expense_with_inventory_sync, run_night_audit
 
-st.set_page_config(page_title="Hotel Grand View - Production PMS", page_icon="🏨", layout="wide")
+# Page Configuration
+st.set_page_config(
+    page_title="Hotel Grand View - Luxury PMS",
+    page_icon="🏨",
+    layout="wide",
+    initial_sidebar_state="expanded"
+)
 
-# CSS Styling for Matrix Grid Cards
+# ==================== ULTRA-PREMIUM LUXURY OBSIDIAN THEME ====================
 st.markdown("""
 <style>
-    .room-card { padding: 15px; border-radius: 10px; color: white; margin-bottom: 15px; }
-    .status-Inspected, .status-Clean { background-color: #1b4332; border-left: 5px solid #2d6a4f; }
-    .status-Occupied { background-color: #5c1d24; border-left: 5px solid #b71c1c; }
-    .status-Dirty { background-color: #5a4312; border-left: 5px solid #f57f17; }
-    .status-OOO { background-color: #37474f; border-left: 5px solid #78909c; }
-    .badge { padding: 3px 8px; border-radius: 12px; font-size: 11px; font-weight: bold; background: rgba(0,0,0,0.4); }
-    .room-card { position: relative; }
-    .tooltip-box {
-        visibility: hidden;
-        width: 190px;
-        background-color: #0d1117;
-        color: #ffffff;
-        border-radius: 8px;
-        padding: 10px;
-        position: absolute;
-        z-index: 10;
-        bottom: 105%;
-        left: 50%;
-        transform: translateX(-50%);
-        opacity: 0;
-        transition: opacity 0.3s ease;
-        box-shadow: 0 4px 12px rgba(0,0,0,0.6);
-        border: 1px solid #30363d;
-        font-size: 12px;
+    /* Main Background & Typography */
+    .stApp {
+        background-color: #0B0F19 !important;
+        color: #E2E8F0 !important;
+        font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
     }
-    .room-card:hover .tooltip-box {
-        visibility: visible;
-        opacity: 1;
+    
+    /* Executive Sidebar Styling */
+    [data-testid="stSidebar"] {
+        background-color: #0F172A !important;
+        border-right: 1px solid #1E293B !important;
     }
+    
+    /* Top Header Bar */
+    .top-brand-header {
+        background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+        padding: 16px 24px;
+        border-radius: 12px;
+        border: 1px solid #334155;
+        margin-bottom: 20px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+    }
+
+    /* Metric Cards Styling */
+    [data-testid="stMetricValue"] {
+        font-size: 1.7rem !important;
+        font-weight: 700 !important;
+        color: #F8FAFC !important;
+    }
+    [data-testid="stMetricLabel"] {
+        font-size: 0.8rem !important;
+        color: #94A3B8 !important;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+
+    /* Modern Sleek Room Cards */
+    .room-card {
+        background: #111827;
+        border: 1px solid #1E293B;
+        border-radius: 10px;
+        padding: 12px 14px;
+        margin-bottom: 12px;
+        transition: all 0.2s ease-in-out;
+    }
+    .room-card:hover {
+        border-color: #38BDF8;
+        transform: translateY(-2px);
+    }
+    
+    /* Custom Status Badges */
+    .badge {
+        display: inline-block;
+        padding: 3px 8px;
+        border-radius: 6px;
+        font-size: 0.7rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+    .badge-clean { background: rgba(16, 185, 129, 0.15); color: #34D399; border: 1px solid rgba(16, 185, 129, 0.3); }
+    .badge-occupied { background: rgba(239, 68, 68, 0.15); color: #F87171; border: 1px solid rgba(239, 68, 68, 0.3); }
+    .badge-upcoming { background: rgba(245, 158, 11, 0.15); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.3); }
+    .badge-dirty { background: rgba(234, 179, 8, 0.15); color: #FACC15; border: 1px solid rgba(234, 179, 8, 0.3); }
+    .badge-ooo { background: rgba(107, 114, 128, 0.15); color: #9CA3AF; border: 1px solid rgba(107, 114, 128, 0.3); }
 </style>
 """, unsafe_allow_html=True)
 
@@ -62,6 +108,16 @@ if 'user' not in st.session_state or st.session_state['user'] is None:
 
 current_user = st.session_state['user']
 user_perms = get_user_permissions(current_user['role'])
+current_user = st.session_state['user']
+user_perms = get_user_permissions(current_user['role'])
+
+with st.sidebar:
+    st.markdown("""
+        <div style="padding: 10px 0 15px 0; border-bottom: 1px solid #1E293B; margin-bottom: 15px; text-align: center;">
+            <h2 style="color: #F59E0B; font-size: 1.2rem; margin: 0; font-weight: 800; letter-spacing: 0.1em;">GRAND VIEW</h2>
+            <span style="color: #64748B; font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.1em;">Luxury Hospitality Suite</span>
+        </div>
+    """, unsafe_allow_html=True)
 
 st.sidebar.title(f"👤 {current_user['username']}")
 st.sidebar.caption(f"Role: {current_user['role']}")
@@ -70,15 +126,34 @@ if st.sidebar.button("Logout"):
     st.rerun()
 
 menu = st.sidebar.radio("Main Navigation", [
-    "🎛️ Live Room Matrix Grid",
-    "📅 Advance Booking Scheduler",
-    "🔑 Guest Check-In",
-    "🍽️ Room Service & KOT",
-    "🚪 Checkout & GST Billing",
-    "🧹 Housekeeping & OOO Control",
-    "💸 Operational Expenses",
-    "📊 Audit Logs & Night Audit"
-])
+        "💻 Live Room Matrix Grid",
+        "📅 Advance Booking Scheduler",
+        "🔑 Guest Check-In",
+        "🍽️ Room Service & KOT",
+        "🧾 Checkout & GST Billing",
+        "🧹 Housekeeping & OOO Control",
+        "💸 Operational Expenses",
+        "📊 Audit Logs & Night Audit"
+    ])
+
+# ==================== TOP BRANDING BANNER ====================
+st.markdown("""
+    <div class="top-brand-header">
+        <div>
+            <h1 style="color: #F8FAFC; margin: 0; font-size: 1.5rem; font-weight: 800; letter-spacing: 0.05em;">
+                🏨 HOTEL GRAND VIEW
+            </h1>
+            <p style="color: #94A3B8; margin: 2px 0 0 0; font-size: 0.8rem; font-weight: 500;">
+                Property Management System • Live Operational Control Center
+            </p>
+        </div>
+        <div style="text-align: right;">
+            <span style="background: rgba(16, 185, 129, 0.15); color: #34D399; padding: 6px 12px; border-radius: 20px; font-size: 0.75rem; font-weight: 600; border: 1px solid rgba(16, 185, 129, 0.3);">
+                ● SYSTEM LIVE
+            </span>
+        </div>
+    </div>
+""", unsafe_allow_html=True)
 
 # MODULE 2: LIVE ROOM MATRIX GRID
 if menu == "🎛️ Live Room Matrix Grid":
@@ -166,29 +241,36 @@ if menu == "🎛️ Live Room Matrix Grid":
     
     st.divider()
     cols = st.columns(5)
-
-    # enumerate use karne se grid index hamesha sahi sequence me chalega
+        
     for idx, (_, row) in enumerate(rooms_df.iterrows()):
-        col = cols[idx % 5]
-        status = row['status']
+            col = cols[idx % 5]
+            
+            status = row.get('display_status', row.get('status', 'Clean'))
+            room_no = row['facility_id']
+            room_type = row.get('facility_type', 'Room')
+            mrp = row.get('base_mrp', 0)
+            guest = row.get('guest_name', '')
+            
+            # Determine Badge Style
+            badge_class = "badge-clean"
+            if status == 'Occupied': badge_class = "badge-occupied"
+            elif status == 'Upcoming': badge_class = "badge-upcoming"
+            elif status == 'Dirty': badge_class = "badge-dirty"
+            elif status == 'OOO': badge_class = "badge-ooo"
 
-        if status == "Occupied" and pd.notna(row['guest_name']):
-            guest = row['guest_name']
-            checkout = str(row['check_out']) if pd.notna(row['check_out']) else "N/A"
-            tooltip_html = f"👤 <b>Guest:</b> {guest}<br>📅 <b>Check-Out:</b> {checkout}"
-        else:
-            tooltip_html = f"📌 <b>Status:</b> {status}<br>💰 <b>MRP:</b> ₹{row['base_mrp']}/day"
+            guest_info_html = f"<div style='font-size:0.75rem; color:#CBD5E1; margin-top:4px;'>👤 {str(guest)[:16]}</div>" if guest and pd.notnull(guest) else ""
 
-        with col:
-            st.markdown(f"""
-            <div class="room-card status-{status}">
-                <div class="tooltip-box">{tooltip_html}</div>
-                <h4>{row['facility_id']} ({row['facility_type']})</h4>
-                <p>MRP: ₹{row['base_mrp']}/day</p>
-                <span class="badge">{status}</span>
-            </div>
-            """, unsafe_allow_html=True)
-
+            with col:
+                st.markdown(f"""
+                    <div class="room-card">
+                        <div style="display:flex; justify-content:space-between; align-items:center;">
+                            <span style="font-size:1.1rem; font-weight:800; color:#F8FAFC;">{room_no}</span>
+                            <span class="badge {badge_class}">{status}</span>
+                        </div>
+                        <div style="font-size:0.75rem; color:#64748B; margin-top:2px;">{room_type} • ₹{mrp}/day</div>
+                        {guest_info_html}
+                    </div>
+                """, unsafe_allow_html=True)
 # MODULE 3: GUEST CHECK-IN
 elif menu == "🔑 Guest Check-In":
         st.title("🔑 Detailed Guest Onboarding")
