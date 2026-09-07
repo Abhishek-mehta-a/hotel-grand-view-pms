@@ -288,8 +288,18 @@ if menu == "💻 Live Room Matrix Grid":
             
             notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📌 <b>Note:</b> {notes}</div>" if notes and notes != "None" else ""
 
-            card_html = f"<div class='room-box status-{status}'><div class='room-number'>{room_no}</div><div class='tooltip-card'><div class='tooltip-title'>Room {room_no} • {status}</div><div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div><div class='tooltip-row'>📤 <b>Check-out:</b> {checkout}</div><div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>{notes_html}</div></div>"
-            grid_items.append(card_html)
+            card_html = card_html = f"""
+        <div class='room-box status-{status}'>
+            <div class='room-number'>{room_no}</div>
+            <div class='room-tooltip'>
+                <div class='tooltip-row'>🚪 <b>Room:</b> {room_no}</div>
+                <div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>
+                <div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>
+                <div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>
+                {notes_html}
+            </div>
+        </div>
+        """
 
         full_grid_html = f"<div class='matrix-container'>{''.join(grid_items)}</div>"
         st.markdown(full_grid_html, unsafe_allow_html=True)
@@ -437,8 +447,8 @@ elif menu == "🔑 Guest Check-In":
                                 execute_query("""
                                     INSERT INTO bookings (
                                         booking_id, facility_id, guest_id, check_in, expected_check_out, 
-                                        status, rate_applied, advance_amount, payment_mode
-                                    ) VALUES (%s, %s, %s, NOW(), %s, 'Active', %s, %s, %s);
+                                        status, booking_source,rate_applied, advance_amount, payment_mode, notes
+                                    ) VALUES (%s, %s, %s, NOW(), %s, 'Active', %s, %s, %s, %s, %s);
                                 """, (
                                     b_id, r_id, guest_id, 
                                     expected_checkout if expected_checkout else None, 
