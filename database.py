@@ -54,13 +54,19 @@ def get_live_room_matrix():
         SELECT 
             f.facility_id,
             f.facility_type,
-            f.daily_rate,
+            f.base_mrp,
             f.status,
-            g.guest_name,
-            b.check_out
+            b.booking_id,
+            b.primary_guest_name AS guest_name,
+            b.expected_check_out AS check_out,
+            b.check_in,
+            b.booking_source,
+            b.notes,
+            b.status AS booking_status
         FROM facilities f
-        LEFT JOIN bookings b ON f.facility_id = b.facility_id AND b.status = 'Active'
-        LEFT JOIN guests g ON b.guest_id = g.guest_id
+        LEFT JOIN bookings b 
+            ON f.facility_id = b.facility_id 
+            AND b.status IN ('Active', 'Checked-In', 'Scheduled')
         ORDER BY f.facility_id;
     """
     return fetch_dataframe(query)
