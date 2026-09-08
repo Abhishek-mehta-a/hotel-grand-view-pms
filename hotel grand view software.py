@@ -627,19 +627,10 @@ elif menu == "🍽️ Room Service & KOT":
 elif "Checkout" in menu:
     st.title("💳 Instant Checkout & Automated Billing")
 
-    # Safe Query with wildcard selection to eliminate UndefinedColumn errors
+    # Ultra-safe query: No risky SQL joins that crash on missing columns
     active_b = fetch_dataframe("""
-        SELECT b.*, 
-               g.phone_number, 
-               g.id_proof_type, 
-               g.id_proof_number,
-               g.primary_guest_name AS guest_name_from_g,
-               g.company_name AS company_from_g,
-               g.gst_number AS gst_from_g
-        FROM bookings b 
-        LEFT JOIN guests g ON b.guest_id = g.guest_id
-        WHERE UPPER(TRIM(b.status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED')
-        ORDER BY b.facility_id ASC;
+        SELECT * FROM bookings 
+        WHERE UPPER(TRIM(status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED')
     """)
 
     if active_b.empty:
@@ -647,7 +638,7 @@ elif "Checkout" in menu:
     else:
         # Safe Guest Name Helper
         def extract_guest_name(r):
-            for col in ['primary_guest_name', 'guest_name_from_g', 'guest_name', 'name']:
+            for col in ['primary_guest_name', 'guest_name', 'name']:
                 if col in r and pd.notnull(r[col]) and str(r[col]).strip() not in ['', 'None', 'nan']:
                     return str(r[col]).strip()
             return "Guest"
@@ -661,19 +652,36 @@ elif "Checkout" in menu:
         b_id = booking_options[selected_label]
         rec = active_b[active_b['booking_id'] == b_id].iloc[0]
 
-        # Safe Column Readers
+        # Fetch Optional Guest Profile Details Safely
+        g_phone, g_id_type, g_id_num = 'N/A', 'ID', 'N/A'
+        if 'guest_id' in rec and pd.notnull(rec['guest_id']):
+            try:
+                g_df = fetch_dataframe(f"SELECT * FROM guests WHERE guest_id = {int(rec['guest_id'])}")
+                if not g_df.empty:
+                    g_rec = g_df.iloc[0]
+                    for p_col in ['phone_number', 'phone', 'mobile', 'contact']:
+                        if p_col in g_rec and pd.notnull(g_rec[p_col]):
+                            g_phone = str(g_rec[p_col])
+                            break
+                    for t_col in ['id_proof_type', 'id_type', 'proof_type']:
+                        if t_col in g_rec and pd.notnull(g_rec[t_col]):
+                            g_id_type = str(g_rec[t_col])
+                            break
+                    for n_col in ['id_proof_number', 'id_number', 'proof_number']:
+                        if n_col in g_rec and pd.notnull(g_rec[n_col]):
+                            g_id_num = str(g_rec[n_col])
+                            break
+            except Exception:
+                pass
+
+        # Safe Column Values
         guest_name = extract_guest_name(rec)
         facility_id = str(rec.get('facility_id', 'N/A'))
-        
-        phone_no = rec.get('phone_number') if pd.notnull(rec.get('phone_number')) else 'N/A'
-        id_type = rec.get('id_proof_type') if pd.notnull(rec.get('id_proof_type')) else 'ID'
-        id_num = rec.get('id_proof_number') if pd.notnull(rec.get('id_proof_number')) else 'N/A'
-        
-        comp_name = rec.get('company_name') or rec.get('company_from_g') or 'N/A'
-        comp_gst = rec.get('company_gst') or rec.get('gst_from_g') or 'N/A'
-        b_source = rec.get('booking_source') if pd.notnull(rec.get('booking_source')) else 'Direct'
+        comp_name = str(rec.get('company_name')) if pd.notnull(rec.get('company_name')) and str(rec.get('company_name')).strip() != '' else 'N/A'
+        comp_gst = str(rec.get('company_gst')) if pd.notnull(rec.get('company_gst')) and str(rec.get('company_gst')).strip() != '' else 'N/A'
+        b_source = str(rec.get('booking_source')) if pd.notnull(rec.get('booking_source')) else 'Direct'
 
-        # Safe Date & Stay Math
+        # Safe Date Math
         try:
             check_in_dt = pd.to_datetime(rec.get('check_in')).date()
         except Exception:
@@ -701,7 +709,7 @@ elif "Checkout" in menu:
 
         st.markdown("---")
         
-        # Line-by-Line Guest Card & Bill
+        # Line-by-Line Structured Guest Details & Bill Breakdown
         col_info, col_bill = st.columns([1, 1])
 
         with col_info:
@@ -710,8 +718,8 @@ elif "Checkout" in menu:
             <div style="background-color: #1e293b; padding: 15px; border-radius: 10px; border: 1px solid #334155; font-size: 14px; line-height: 1.8;">
                 <b>🚪 Room / Facility:</b> <span style="color:#38bdf8;">{facility_id}</span><br>
                 <b>👤 Guest Name:</b> {guest_name}<br>
-                <b>📞 Phone Number:</b> {phone_no}<br>
-                <b>🪪 ID Proof:</b> {id_type} - <span style="color:#fde047;">{id_num}</span><br>
+                <b>📞 Phone Number:</b> {g_phone}<br>
+                <b>🪪 ID Proof:</b> {g_id_type} - <span style="color:#fde047;">{g_id_num}</span><br>
                 <b>🏢 Company / GST:</b> {comp_name} ({comp_gst})<br>
                 <b>📅 Check-In Date:</b> {check_in_dt.strftime('%d-%b-%Y')}<br>
                 <b>⏱️ Total Stay Duration:</b> <span style="color:#4ade80;">{days_stayed} Day(s)</span><br>
@@ -737,7 +745,7 @@ elif "Checkout" in menu:
 
         st.markdown("<br>", unsafe_allow_html=True)
         
-        # Single Click Checkout
+        # Single-Click Settlement
         c1, c2 = st.columns([1, 1])
         with c1:
             is_btc = st.checkbox("🏢 Bill to Company (Corporate Debtors Ledger)")
