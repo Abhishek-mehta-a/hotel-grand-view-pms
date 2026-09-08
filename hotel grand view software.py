@@ -220,25 +220,31 @@ if menu == "💻 Live Room Matrix Grid":
                 st.info("ℹ️ Koi upcoming booking scheduled nahi hai.")
     
     # 2. SQL Query for Facilities & Room Details
+    # 2. SQL Query for Facilities & Room Details
     rooms_df = fetch_dataframe("""
-    SELECT 
-        f.facility_id,
-        f.facility_type,
-        f.base_mrp,
-        f.status,
-        b.booking_id,
-        b.primary_guest_name AS guest_name,
-        b.expected_check_out AS check_out,
-        b.check_in,
-        b.booking_source,
-        b.notes,
-        b.status AS booking_status
-    FROM facilities f
-    LEFT JOIN bookings b 
-        ON f.facility_id = b.facility_id 
-        AND b.status IN ('Active', 'Checked-In', 'Scheduled')
-    ORDER BY f.facility_id;
-""")
+        SELECT 
+            f.facility_id,
+            f.facility_type,
+            f.base_mrp,
+            f.status,
+            b.booking_id,
+            COALESCE(
+                NULLIF(TRIM(b.primary_guest_name), ''), 
+                NULLIF(TRIM(g.primary_guest_name), ''), 
+                'Guest'
+            ) AS guest_name,
+            COALESCE(b.expected_check_out, b.check_out) AS check_out,
+            b.check_in,
+            COALESCE(NULLIF(TRIM(b.booking_source), ''), 'Direct / Walk-In') AS booking_source,
+            b.notes,
+            b.status AS booking_status
+        FROM facilities f
+        LEFT JOIN bookings b 
+            ON LOWER(TRIM(f.facility_id)) = LOWER(TRIM(b.facility_id))
+            AND UPPER(TRIM(b.status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED', 'SCHEDULED')
+        LEFT JOIN guests g ON b.guest_id = g.guest_id
+        ORDER BY f.facility_id;
+    """)
     if rooms_df is not None and not rooms_df.empty:
         rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
         rooms_df = rooms_df.drop_duplicates(subset=['facility_id'], keep='first').reset_index(drop=True)
@@ -641,59 +647,58 @@ elif "Checkout" in menu:
     if active_b.empty:
         st.info("ℹ️ Abhi koi active/occupied room checkout ke liye available nahi hai.")
     else:
-        # Helper function to find best guest name
-        def extract_guest_name(r):
-            for col in ['primary_guest_name', 'guest_name', 'name']:
-                if col in r and pd.notnull(r[col]) and str(r[col]).strip() not in ['', 'None', 'nan']:
-                    return str(r[col]).strip()
-            return "Guest"
+        # 🔥 Case-insensitive Column Extractor to fix N/A issue forever
+        def get_val(r, possible_cols, default="N/A"):
+            for col in r.index:
+                if str(col).lower().strip() in possible_cols:
+                    val = r[col]
+                    if pd.notnull(val) and str(val).strip() not in ['', 'None', 'nan', 'null']:
+                        return str(val).strip()
+            return default
 
-        booking_options = {
-            f"Room {row.get('facility_id', 'N/A')} - {extract_guest_name(row)} (Booking #{row.get('booking_id')})": row.get('booking_id') 
-            for _, row in active_b.iterrows()
-        }
+        booking_options = {}
+        for _, row in active_b.iterrows():
+            g_n = get_val(row, ['primary_guest_name', 'guest_name', 'name', 'customer_name'], "Guest")
+            f_id = get_val(row, ['facility_id', 'room_no', 'room_number'], "N/A")
+            b_id = row.get('booking_id')
+            booking_options[f"Room {f_id} - {g_n} (Booking #{b_id})"] = b_id
         
         selected_label = st.selectbox("🎯 Select Room for Checkout:", list(booking_options.keys()))
         b_id = booking_options[selected_label]
         rec = active_b[active_b['booking_id'] == b_id].iloc[0]
 
-        # Dynamic Guest Table Fetching
-        g_phone, g_id_type, g_id_num = 'N/A', 'Aadhaar / ID', 'N/A'
-        if 'guest_id' in rec and pd.notnull(rec['guest_id']):
+        # Extract values directly from bookings table (fallback to guests table if needed)
+        guest_name = get_val(rec, ['primary_guest_name', 'guest_name', 'name', 'customer_name'], "Guest")
+        g_phone = get_val(rec, ['phone_number', 'phone', 'mobile', 'contact'], "N/A")
+        g_id_type = get_val(rec, ['id_proof_type', 'id_type', 'proof_type'], "Aadhaar / ID")
+        g_id_num = get_val(rec, ['id_proof_number', 'id_number', 'proof_number'], "N/A")
+        comp_name = get_val(rec, ['company_name', 'company'], "N/A")
+        comp_gst = get_val(rec, ['company_gst', 'gst_number', 'gstin'], "N/A")
+        b_source = get_val(rec, ['booking_source', 'source'], "Direct / Walk-In")
+        facility_id = get_val(rec, ['facility_id', 'room_no'], "N/A")
+
+        # Fallback to guests table if phone/ID missing
+        if (g_phone == "N/A" or g_id_num == "N/A") and 'guest_id' in rec.index and pd.notnull(rec['guest_id']):
             try:
                 g_df = fetch_dataframe(f"SELECT * FROM guests WHERE guest_id = {int(rec['guest_id'])}")
                 if not g_df.empty:
                     g_rec = g_df.iloc[0]
-                    for p_col in ['phone_number', 'phone', 'mobile', 'contact']:
-                        if p_col in g_rec and pd.notnull(g_rec[p_col]):
-                            g_phone = str(g_rec[p_col])
-                            break
-                    for t_col in ['id_proof_type', 'id_type', 'proof_type']:
-                        if t_col in g_rec and pd.notnull(g_rec[t_col]):
-                            g_id_type = str(g_rec[t_col])
-                            break
-                    for n_col in ['id_proof_number', 'id_number', 'proof_number']:
-                        if n_col in g_rec and pd.notnull(g_rec[n_col]):
-                            g_id_num = str(g_rec[n_col])
-                            break
+                    if g_phone == "N/A":
+                        g_phone = get_val(g_rec, ['phone_number', 'phone', 'mobile', 'contact'], "N/A")
+                    if g_id_num == "N/A":
+                        g_id_num = get_val(g_rec, ['id_proof_number', 'id_number', 'proof_number'], "N/A")
+                    if g_id_type == "Aadhaar / ID":
+                        g_id_type = get_val(g_rec, ['id_proof_type', 'id_type', 'proof_type'], "Aadhaar / ID")
             except Exception:
                 pass
 
-        # Field Extraction
-        guest_name = extract_guest_name(rec)
-        facility_id = str(rec.get('facility_id', 'N/A'))
-        comp_name = str(rec.get('company_name')) if pd.notnull(rec.get('company_name')) and str(rec.get('company_name')).strip() not in ['', 'None', 'nan'] else 'N/A'
-        comp_gst = str(rec.get('company_gst')) if pd.notnull(rec.get('company_gst')) and str(rec.get('company_gst')).strip() not in ['', 'None', 'nan'] else 'N/A'
-        b_source = str(rec.get('booking_source')) if pd.notnull(rec.get('booking_source')) and str(rec.get('booking_source')).strip() not in ['', 'None', 'nan'] else 'Direct'
-
-        # Safe Tariff Rate Calculation (Fallback to Facility Base MRP if override_rate is 0 or null)
+        # Tariff Rate Math
         override_r = float(rec.get('override_rate', 0.0)) if pd.notnull(rec.get('override_rate')) else 0.0
         base_mrp_r = float(rec.get('base_mrp', 0.0)) if pd.notnull(rec.get('base_mrp')) else 0.0
         daily_rate = override_r if override_r > 0 else base_mrp_r
-
         advance_paid = float(rec.get('advance_amount', 0.0)) if pd.notnull(rec.get('advance_amount')) else 0.0
 
-        # Stay Duration Math
+        # Stay Duration
         try:
             check_in_dt = pd.to_datetime(rec.get('check_in')).date()
         except Exception:
@@ -709,25 +714,25 @@ elif "Checkout" in menu:
         water_df = fetch_dataframe(f"SELECT SUM(total_cost) as total FROM water_bottle_logs WHERE booking_id = {int(b_id)}")
         water_sub = float(water_df.iloc[0]['total']) if not water_df.empty and pd.notnull(water_df.iloc[0]['total']) else 0.0
 
-        # Tax & Totals
-        tax_details = calculate_taxes(daily_rate, days_stayed, food_sub)
-        base_rent_total = tax_details.get('base_rent_total', daily_rate * days_stayed)
-        total_tax = tax_details.get('total_tax', 0.0)
+        base_rent_total = daily_rate * days_stayed
+        
+        # 🔥 TAX MODIFICATION: 5% GST calculated strictly ONLY on Room Rent (Food & Water Excluded)
+        total_tax = round(base_rent_total * 0.05, 2)
 
         grand_total = base_rent_total + food_sub + water_sub + total_tax
         net_payable = grand_total - advance_paid
 
         st.markdown("---")
 
-        # EDIT EXPANDER TO FIX CHECK-IN MISTAKES
-        with st.expander("✏️ Edit Guest & Booking Details (Correct Mistakes in Rate, Name, ID, or Advance)"):
-            st.info("💡 Agar check-in ke waqt koi detail galat fill ho gayi thi, to aap ise yahan update kar sakte hain:")
+        # Edit Section to Fix Check-in Mistakes
+        with st.expander("✏️ Edit Guest & Booking Details (Correct Mistakes in Rate, Name, Phone, ID)"):
+            st.info("💡 Agar check-in ke waqt koi detail missing ya galat entry hui thi, yahan se update karein:")
             with st.form(key=f"edit_form_{b_id}"):
                 ec1, ec2 = st.columns(2)
                 with ec1:
                     e_guest_name = st.text_input("Guest Full Name", value=guest_name)
                     e_phone = st.text_input("Mobile / Phone Number", value=g_phone if g_phone != 'N/A' else '')
-                    e_id_type = st.selectbox("ID Proof Type", ["Aadhaar Card", "PAN Card", "Passport", "Driving License", "Voter ID", "Other ID"], index=0)
+                    e_id_type = st.selectbox("ID Proof Type", ["Aadhaar Card", "PAN Card", "Passport", "Driving License", "Voter ID", "Other ID"])
                     e_id_num = st.text_input("ID Proof Number", value=g_id_num if g_id_num != 'N/A' else '')
                 with ec2:
                     e_rate = st.number_input("Daily Room Rate (₹)", value=float(daily_rate), min_value=0.0, step=100.0)
@@ -735,39 +740,24 @@ elif "Checkout" in menu:
                     e_company = st.text_input("Company Name", value=comp_name if comp_name != 'N/A' else '')
                     e_gst = st.text_input("Company GST Number", value=comp_gst if comp_gst != 'N/A' else '')
 
-                submit_edit = st.form_submit_button("💾 Save & Recalculate Invoice", type="primary")
-                if submit_edit:
-                    # Update Bookings Table
+                if st.form_submit_button("💾 Save & Update Details", type="primary"):
                     execute_query("""
                         UPDATE bookings 
                         SET primary_guest_name = %s, 
+                            phone_number = %s,
+                            id_proof_type = %s,
+                            id_proof_number = %s,
                             override_rate = %s, 
                             advance_amount = %s, 
                             company_name = %s, 
                             company_gst = %s 
                         WHERE booking_id = %s
-                    """, (e_guest_name, e_rate, e_advance, e_company, e_gst, int(b_id)))
-
-                    # Update Guests Table if guest_id exists
-                    if pd.notnull(rec.get('guest_id')):
-                        try:
-                            execute_query("""
-                                UPDATE guests 
-                                SET primary_guest_name = %s, 
-                                    phone_number = %s, 
-                                    id_proof_type = %s, 
-                                    id_proof_number = %s 
-                                WHERE guest_id = %s
-                            """, (e_guest_name, e_phone, e_id_type, e_id_num, int(rec['guest_id'])))
-                        except Exception:
-                            pass
-
-                    st.success("✅ Booking details updated successfully!")
+                    """, (e_guest_name, e_phone, e_id_type, e_id_num, e_rate, e_advance, e_company, e_gst, int(b_id)))
+                    st.success("✅ Details updated successfully!")
                     st.rerun()
 
         st.markdown("<br>", unsafe_allow_html=True)
 
-        # LINE-BY-LINE GUEST DETAILS & INVOICE BREAKDOWN
         col_info, col_bill = st.columns([1, 1])
 
         with col_info:
@@ -792,7 +782,7 @@ elif "Checkout" in menu:
                 <b>🏠 Room Charges ({days_stayed} days @ ₹{daily_rate:,.0f}):</b> ₹{base_rent_total:,.2f}<br>
                 <b>🍽️ Food & KOT Total:</b> ₹{food_sub:,.2f}<br>
                 <b>💧 Water Bottle Charges:</b> ₹{water_sub:,.2f}<br>
-                <b>📊 GST & Taxes:</b> ₹{total_tax:,.2f}<br>
+                <b>📊 GST & Taxes (5% on Room Rent):</b> ₹{total_tax:,.2f}<br>
                 <hr style="margin: 8px 0; border-color: #334155;">
                 <b>💵 Grand Total:</b> ₹{grand_total:,.2f}<br>
                 <b>💳 Advance Paid:</b> <span style="color:#f87171;">- ₹{advance_paid:,.2f}</span><br>
@@ -803,11 +793,9 @@ elif "Checkout" in menu:
 
         st.markdown("<br>", unsafe_allow_html=True)
 
-        # PRINT SLIP & CHECKOUT BUTTONS
         c_print, c_btc, c_checkout = st.columns([1, 1, 1.2])
 
         with c_print:
-            # Printable Guest Slip / ID Badge Option
             show_print = st.button("🖨️ Print Guest Slip / ID Badge", use_container_width=True)
 
         with c_btc:
@@ -818,7 +806,6 @@ elif "Checkout" in menu:
 
         if show_print:
             st.markdown("---")
-            st.markdown("### 🖨️ Printable Registration & ID Slip")
             printable_html = f"""
             <div id="printableArea" style="background-color: #ffffff; color: #000000; padding: 25px; border-radius: 8px; font-family: Arial, sans-serif; border: 2px solid #000; max-width: 600px; margin: auto;">
                 <h2 style="text-align: center; margin-bottom: 5px; color: #1e293b;">HOTEL GRAND VIEW</h2>
@@ -836,7 +823,7 @@ elif "Checkout" in menu:
             </div>
             <br>
             <div style="text-align: center;">
-                <button onclick="window.print()" style="background-color: #0284c7; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold;">🖨️ Click Here to Print Slip</button>
+                <button onclick="window.print()" style="background-color: #0284c7; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold;">🖨️ Print Slip</button>
             </div>
             """
             st.components.v1.html(printable_html, height=350, scrolling=True)
