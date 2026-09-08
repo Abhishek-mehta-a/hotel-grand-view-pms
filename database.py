@@ -55,7 +55,7 @@ def get_live_room_matrix():
             f.facility_id,
             f.facility_type,
             f.base_mrp,
-            f.status,
+            f.status AS facility_status,
             b.booking_id,
             b.primary_guest_name AS guest_name,
             b.expected_check_out AS check_out,
@@ -64,10 +64,18 @@ def get_live_room_matrix():
             b.notes,
             b.status AS booking_status
         FROM facilities f
-        LEFT JOIN bookings b 
-            ON f.facility_id = b.facility_id 
-            AND b.status IN ('Active', 'Checked-In', 'Scheduled')
-        ORDER BY f.facility_id;
+        LEFT JOIN (
+            SELECT DISTINCT ON (LOWER(TRIM(facility_id))) *
+            FROM bookings
+            WHERE UPPER(TRIM(status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED', 'SCHEDULED')
+            ORDER BY LOWER(TRIM(facility_id)), booking_id DESC
+        ) b ON LOWER(TRIM(f.facility_id)) = LOWER(TRIM(b.facility_id))
+        ORDER BY 
+            CASE 
+                WHEN f.facility_id ~ '^[0-9]+$' THEN CAST(f.facility_id AS INTEGER)
+                ELSE 99999
+            END,
+            f.facility_id;
     """
     return fetch_dataframe(query)
 

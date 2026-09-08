@@ -274,11 +274,11 @@ if menu == "💻 Live Room Matrix Grid":
         st.divider()
 
      # 4. Clean Inline Matrix Grid
-     # 1. Clean CSS Styling (Bina kisi Space/Indent ke)
+     # 1. Clean CSS Styling
     st.markdown("""<style>
 .matrix-container {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
     gap: 12px;
     margin-top: 15px;
     margin-bottom: 25px;
@@ -305,24 +305,24 @@ if menu == "💻 Live Room Matrix Grid":
     box-shadow: 0 8px 16px rgba(0,0,0,0.4);
     z-index: 50;
 }
-.status-clean { background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; }
-.status-occupied { background: linear-gradient(135deg, #ef4444, #dc2626); color: #ffffff; }
-.status-upcoming { background: linear-gradient(135deg, #f59e0b, #d97706); color: #ffffff; }
+.status-clean, .status-available { background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; }
+.status-occupied, .status-checked-in, .status-active { background: linear-gradient(135deg, #ef4444, #dc2626); color: #ffffff; }
+.status-upcoming, .status-scheduled { background: linear-gradient(135deg, #f59e0b, #d97706); color: #ffffff; }
 .status-dirty { background: linear-gradient(135deg, #6b7280, #4b5563); color: #ffffff; }
 .status-ooo { background: linear-gradient(135deg, #374151, #1f2937); color: #ffffff; }
 
-.room-number { font-size: 20px; font-weight: 800; line-height: 1.1; }
+.room-number { font-size: 18px; font-weight: 800; line-height: 1.1; word-break: break-word; }
 .room-type { font-size: 9px; font-weight: 700; opacity: 0.95; margin-top: 4px; text-transform: uppercase; background: rgba(0, 0, 0, 0.25); padding: 2px 5px; border-radius: 4px; }
 
 .room-tooltip {
     visibility: hidden;
     opacity: 0;
-    width: 200px;
+    width: 210px;
     background-color: #0f172a;
     color: #f1f5f9;
     text-align: left;
     border-radius: 8px;
-    padding: 10px;
+    padding: 10px 12px;
     position: absolute;
     z-index: 100;
     bottom: 110%;
@@ -349,10 +349,11 @@ if menu == "💻 Live Room Matrix Grid":
 .tooltip-row b { color: #94a3b8; }
 </style>""", unsafe_allow_html=True)
 
-    # Room Category Helper Function
+    # Dynamic Category Helper Function
     def get_room_category(r_no):
+        r_str = str(r_no).strip().upper()
         try:
-            num = int(''.join(filter(str.isdigit, str(r_no))))
+            num = int(''.join(filter(str.isdigit, r_str)))
             if 301 <= num <= 310:
                 return "Deluxe"
             elif num == 311:
@@ -363,67 +364,77 @@ if menu == "💻 Live Room Matrix Grid":
                 return "Suite"
         except:
             pass
-        return "Deluxe"
+        
+        if "LAWN" in r_str:
+            return "Lawn"
+        elif "HALL" in r_str:
+            return "Hall"
+        elif r_str.startswith("B"):
+            return "Basement"
+        return "Facility"
 
-    # Map database records by room number
-    db_rooms = {}
-    if not rooms_df.empty:
-        for _, r in rooms_df.iterrows():
-            db_rooms[str(r['facility_id']).strip()] = r
-
-    # Always generate Rooms 301 to 318
-    all_room_nos = [str(r) for r in range(301, 319)]
     grid_items = []
 
-    for room_no in all_room_nos:
-        row = db_rooms.get(room_no, {})
-        
-        # Status
-        status = 'clean'
-        if isinstance(row, pd.Series):
-            status = str(row.get('display_status', row.get('status', 'clean'))).lower().strip()
-        if status not in ['clean', 'occupied', 'upcoming', 'dirty', 'ooo']:
-            status = 'clean'
+    if not rooms_df.empty:
+        for _, row in rooms_df.iterrows():
+            room_no = str(row['facility_id']).strip()
             
-        room_type = get_room_category(room_no)
-        
-        # Details
-        g_name = row.get('guest_name') if isinstance(row, pd.Series) else None
-        guest = str(g_name).title() if g_name and pd.notnull(g_name) and str(g_name).strip() not in ['', 'None', 'nan'] else 'N/A'
-        
-        amt = row.get('base_mrp') if isinstance(row, pd.Series) else None
-        amount_str = f"₹{float(amt):,.0f}" if amt and pd.notnull(amt) and str(amt).strip() not in ['', 'None', 'nan'] else 'N/A'
-        
-        c_out = row.get('check_out') if isinstance(row, pd.Series) else None
-        checkout = str(c_out)[:10] if c_out and pd.notnull(c_out) and str(c_out).strip() not in ['', 'None', 'nan'] else 'N/A'
-        
-        b_src = row.get('booking_source') if isinstance(row, pd.Series) else None
-        source = str(b_src) if b_src and pd.notnull(b_src) and str(b_src).strip() not in ['', 'None', 'nan'] else 'Direct / Walk-In'
-        
-        b_notes = row.get('notes') if isinstance(row, pd.Series) else None
-        notes = str(b_notes).strip() if b_notes and pd.notnull(b_notes) and str(b_notes).strip() not in ['', 'None', 'nan'] else ''
+            # Status Check
+            fac_status = str(row.get('facility_status', row.get('status', 'clean'))).lower().strip()
+            book_status = str(row.get('booking_status', '')).lower().strip()
+            
+            if book_status in ['active', 'checked-in', 'checked in', 'occupied']:
+                status_class = 'occupied'
+            elif fac_status in ['occupied', 'dirty', 'ooo', 'upcoming']:
+                status_class = fac_status
+            else:
+                status_class = 'clean'
 
-        notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📝 <b style='color:#fde047;'>Notes:</b> {notes}</div>" if notes else ""
+            room_type = get_room_category(room_no)
+            
+            # Guest Name
+            g_name = row.get('guest_name')
+            guest = str(g_name).title() if g_name and pd.notnull(g_name) and str(g_name).strip() not in ['', 'None', 'nan'] else 'N/A'
+            
+            # Tariff Amount
+            amt = row.get('base_mrp')
+            amount_str = f"₹{float(amt):,.0f}" if amt and pd.notnull(amt) and str(amt).strip() not in ['', 'None', 'nan'] else 'N/A'
+            
+            # Check-out Date
+            c_out = row.get('check_out')
+            checkout = str(c_out)[:10] if c_out and pd.notnull(c_out) and str(c_out)[:10] not in ['', 'None', 'nan'] else 'N/A'
+            
+            # Booking Source
+            b_src = row.get('booking_source')
+            source = str(b_src) if b_src and pd.notnull(b_src) and str(b_src).strip() not in ['', 'None', 'nan'] else 'Direct / Walk-In'
+            
+            # Notes
+            b_notes = row.get('notes')
+            notes = str(b_notes).strip() if b_notes and pd.notnull(b_notes) and str(b_notes).strip() not in ['', 'None', 'nan'] else ''
 
-        card_html = (
-            f"<div class='room-box status-{status}'>"
-            f"<div class='room-number'>{room_no}</div>"
-            f"<div class='room-type'>{room_type}</div>"
-            f"<div class='room-tooltip'>"
-            f"<div class='tooltip-row'>🚪 <b>Room:</b> {room_no} ({room_type})</div>"
-            f"<div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>"
-            f"<div class='tooltip-row'>💰 <b>Amount:</b> {amount_str}</div>"
-            f"<div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>"
-            f"<div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>"
-            f"{notes_html}"
-            f"</div>"
-            f"</div>"
-        )
-        grid_items.append(card_html)
+            notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📝 <b style='color:#fde047;'>Notes:</b> {notes}</div>" if notes else ""
 
-    full_grid_html = f"<div class='matrix-container'>{''.join(grid_items)}</div>"
-    st.markdown(full_grid_html, unsafe_allow_html=True)
-# MODULE 3: GUEST CHECK-IN
+            card_html = (
+                f"<div class='room-box status-{status_class}'>"
+                f"<div class='room-number'>{room_no}</div>"
+                f"<div class='room-type'>{room_type}</div>"
+                f"<div class='room-tooltip'>"
+                f"<div class='tooltip-row'>🚪 <b>Facility:</b> {room_no} ({room_type})</div>"
+                f"<div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>"
+                f"<div class='tooltip-row'>💰 <b>Amount:</b> {amount_str}</div>"
+                f"<div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>"
+                f"<div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>"
+                f"{notes_html}"
+                f"</div>"
+                f"</div>"
+            )
+            grid_items.append(card_html)
+
+    if grid_items:
+        full_grid_html = f"<div class='matrix-container'>{''.join(grid_items)}</div>"
+        st.markdown(full_grid_html, unsafe_allow_html=True)
+    else:
+        st.warning("⚠️ Database se facilities data load nahi ho paya.")
 elif menu == "🔑 Guest Check-In":
         st.title("🔑 Detailed Guest Onboarding")
 
@@ -613,49 +624,143 @@ elif menu == "🍽️ Room Service & KOT":
                 st.success(f"{w_qty} Water Bottles added!")
 
 # MODULE 8: CHECKOUT & GST BILLING
-elif menu == "🚪 Checkout & GST Billing":
-    st.title("🚪 Instant Checkout & Automated Billing")
+elif menu == "💳 Checkout & GST Billing":
+    st.title("💳 Instant Checkout & Automated Billing")
+
+    # Flexible SQL to fetch all active/occupied bookings safely
     active_b = fetch_dataframe("""
-        SELECT b.booking_id, b.facility_id, b.override_rate, b.check_in, b.advance_amount, g.primary_guest_name, g.company_name, g.company_gst
-        FROM bookings b JOIN guests g ON b.guest_id = g.guest_id 
-        WHERE b.status = 'Active';
+        SELECT 
+            b.booking_id, 
+            b.facility_id, 
+            b.override_rate, 
+            b.check_in, 
+            b.advance_amount, 
+            b.primary_guest_name,
+            b.company_name,
+            b.company_gst,
+            b.booking_source,
+            g.phone_number,
+            g.id_proof_type,
+            g.id_proof_number
+        FROM bookings b 
+        LEFT JOIN guests g ON b.guest_id = g.guest_id
+        WHERE UPPER(TRIM(b.status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED')
+        ORDER BY b.facility_id ASC;
     """)
+
     if active_b.empty:
-        st.info("Koi active occupied room nahi hai.")
+        st.info("ℹ️ Abhi koi active/occupied room checkout ke liye available nahi hai.")
     else:
-        b_id = st.selectbox("Select Checkout Room", active_b['booking_id'].tolist(), format_func=lambda x: f"Room {active_b[active_b['booking_id']==x]['facility_id'].values[0]}")
+        # Selectbox with Room Number and Guest Name
+        booking_options = {
+            f"Room {row['facility_id']} - {row['primary_guest_name']} (Booking #{row['booking_id']})": row['booking_id'] 
+            for _, row in active_b.iterrows()
+        }
+        
+        selected_label = st.selectbox("🎯 Select Room for Checkout:", list(booking_options.keys()))
+        b_id = booking_options[selected_label]
         rec = active_b[active_b['booking_id'] == b_id].iloc[0]
-        
-        # Calculate Aux Charges
-        kot_df = fetch_dataframe("SELECT SUM(net_total) FROM kot_orders WHERE booking_id = %s;", (int(b_id),))
-        food_sub = float(kot_df.iloc[0, 0]) if not kot_df.empty and kot_df.iloc[0, 0] is not None else 0.0
-        
-        water_df = fetch_dataframe("SELECT SUM(total_cost) FROM water_bottle_logs WHERE booking_id = %s;", (int(b_id),))
-        water_sub = float(water_df.iloc[0, 0]) if not water_df.empty and water_df.iloc[0, 0] is not None else 0.0
-        
-        days_stayed = max((datetime.now().date() - rec['check_in'].date()).days, 1)
-        tax_details = calculate_taxes(float(rec['override_rate']), days_stayed, food_sub)
-        
-        grand_total = tax_details['base_rent_total'] + food_sub + water_sub + tax_details['total_tax']
-        net_payable = grand_total - float(rec['advance_amount'])
-        
-        st.subheader(f"Invoice Summary: {rec['primary_guest_name']} (Room {rec['facility_id']})")
-        st.write(f"Room Tariff Total ({days_stayed} days @ ₹{rec['override_rate']}/day): ₹{tax_details['base_rent_total']}")
-        st.write(f"Food KOT Total: ₹{food_sub} | Water Charges: ₹{water_sub}")
-        st.write(f"GST Applied: ₹{tax_details['total_tax']:.2f}")
-        st.markdown(f"### **Net Payable Balance: ₹{net_payable:.2f}**")
-        
-        is_btc = st.checkbox("Bill to Company (Corporate Debtors Ledger)")
-        if st.button("Complete Settlement & Generate Checkout"):
-            execute_query("UPDATE bookings SET status = 'Completed', check_out = CURRENT_TIMESTAMP, is_bill_to_company = %s WHERE booking_id = %s;", (is_btc, int(b_id)))
-            execute_query("UPDATE facilities SET status = 'Dirty' WHERE facility_id = %s;", (rec['facility_id'],))
+
+        # Safe Date Conversion
+        try:
+            check_in_dt = pd.to_datetime(rec['check_in']).date()
+        except:
+            check_in_dt = datetime.now().date()
             
-            if is_btc and rec['company_name']:
-                execute_query("INSERT INTO corporate_debtors (company_name, company_gst, booking_id, amount_due) VALUES (%s, %s, %s, %s);", (rec['company_name'], rec['company_gst'], int(b_id), net_payable))
-            
-            log_audit_action(current_user['user_id'], "CHECKOUT", facility_id=rec['facility_id'], details=f"Checkout settled for ₹{net_payable:.2f}")
-            st.success(f"Room {rec['facility_id']} checked out! Status set to Dirty.")
-            st.rerun()
+        today_dt = datetime.now().date()
+        days_stayed = max((today_dt - check_in_dt).days, 1)
+
+        # Calculate Auxiliary Charges
+        kot_df = fetch_dataframe(f"SELECT SUM(net_total) as total FROM kot_orders WHERE booking_id = {int(b_id)}")
+        food_sub = float(kot_df.iloc[0]['total']) if not kot_df.empty and pd.notnull(kot_df.iloc[0]['total']) else 0.0
+
+        water_df = fetch_dataframe(f"SELECT SUM(total_cost) as total FROM water_bottle_logs WHERE booking_id = {int(b_id)}")
+        water_sub = float(water_df.iloc[0]['total']) if not water_df.empty and pd.notnull(water_df.iloc[0]['total']) else 0.0
+
+        # Calculations
+        daily_rate = float(rec['override_rate']) if pd.notnull(rec['override_rate']) else 0.0
+        advance_paid = float(rec['advance_amount']) if pd.notnull(rec['advance_amount']) else 0.0
+
+        tax_details = calculate_taxes(daily_rate, days_stayed, food_sub)
+        base_rent_total = tax_details.get('base_rent_total', daily_rate * days_stayed)
+        total_tax = tax_details.get('total_tax', 0.0)
+
+        grand_total = base_rent_total + food_sub + water_sub + total_tax
+        net_payable = grand_total - advance_paid
+
+        st.markdown("---")
+        
+        # Line-by-Line Structured Guest Details Card
+        col_info, col_bill = st.columns([1, 1])
+
+        with col_info:
+            st.markdown("### 👤 Guest & Check-in Details")
+            st.markdown(f"""
+            <div style="background-color: #1e293b; padding: 15px; border-radius: 10px; border: 1px solid #334155; font-size: 14px; line-height: 1.8;">
+                <b>🚪 Room / Facility:</b> <span style="color:#38bdf8;">{rec['facility_id']}</span><br>
+                <b>👤 Guest Name:</b> {rec['primary_guest_name']}<br>
+                <b>📞 Phone Number:</b> {rec.get('phone_number') if pd.notnull(rec.get('phone_number')) else 'N/A'}<br>
+                <b>🪪 ID Proof:</b> {rec.get('id_proof_type', 'ID')} - <span style="color:#fde047;">{rec.get('id_proof_number', 'N/A')}</span><br>
+                <b>🏢 Company / GST:</b> {rec.get('company_name', 'N/A')} ({rec.get('company_gst', 'N/A')})<br>
+                <b>📅 Check-In Date:</b> {check_in_dt.strftime('%d-%b-%Y')}<br>
+                <b>⏱️ Total Stay Duration:</b> <span style="color:#4ade80;">{days_stayed} Day(s)</span><br>
+                <b>🌐 Booking Source:</b> {rec.get('booking_source', 'Direct')}
+            </div>
+            """, unsafe_allow_html=True)
+
+        with col_bill:
+            st.markdown("### 🧾 Invoice & Charge Breakdown")
+            st.markdown(f"""
+            <div style="background-color: #0f172a; padding: 15px; border-radius: 10px; border: 1px solid #334155; font-size: 14px; line-height: 1.8;">
+                <b>🏠 Room Charges ({days_stayed} days @ ₹{daily_rate:,.0f}):</b> ₹{base_rent_total:,.2f}<br>
+                <b>🍽️ Food & KOT Total:</b> ₹{food_sub:,.2f}<br>
+                <b>💧 Water Bottle Charges:</b> ₹{water_sub:,.2f}<br>
+                <b>📊 GST & Taxes:</b> ₹{total_tax:,.2f}<br>
+                <hr style="margin: 8px 0; border-color: #334155;">
+                <b>💵 Grand Total:</b> ₹{grand_total:,.2f}<br>
+                <b>💳 Advance Paid:</b> <span style="color:#f87171;">- ₹{advance_paid:,.2f}</span><br>
+                <hr style="margin: 8px 0; border-color: #334155;">
+                <b style="font-size: 16px; color: #4ade80;">💰 Net Payable Balance: ₹{net_payable:,.2f}</b>
+            </div>
+            """, unsafe_allow_html=True)
+
+        st.markdown("<br>", unsafe_allow_html=True)
+        
+        # Checkout Execution Controls
+        c1, c2 = st.columns([1, 1])
+        with c1:
+            is_btc = st.checkbox("🏢 Bill to Company (Corporate Debtors Ledger)")
+        
+        with c2:
+            if st.button("⚡ Complete Settlement & Generate Checkout", type="primary", use_container_width=True):
+                # 1. Update Booking Record
+                execute_query(f"""
+                    UPDATE bookings 
+                    SET status = 'Completed', 
+                        check_out = CURRENT_TIMESTAMP 
+                    WHERE booking_id = {int(b_id)}
+                """)
+                
+                # 2. Update Facility Status to Dirty
+                execute_query(f"""
+                    UPDATE facilities 
+                    SET status = 'Dirty' 
+                    WHERE facility_id = '{rec['facility_id']}'
+                """)
+                
+                # 3. Log Corporate Ledger if BTC checked
+                if is_btc and rec.get('company_name'):
+                    execute_query("""
+                        INSERT INTO corporate_debtors (company_name, company_gst, booking_id, amount_due) 
+                        VALUES (%s, %s, %s, %s)
+                    """, (rec['company_name'], rec.get('company_gst', ''), int(b_id), net_payable))
+                
+                # 4. Audit Action Log
+                if 'current_user' in st.session_state:
+                    log_audit_action(st.session_state['current_user']['user_id'], "CHECKOUT", f"facility_id={rec['facility_id']}", f"Checkout settled for ₹{net_payable:,.2f}")
+
+                st.success(f"✅ Room {rec['facility_id']} checked out successfully! Status set to Dirty.")
+                st.rerun()
 
 # MODULE 7.3: HOUSEKEEPING CONTROL
 elif menu == "🧹 Housekeeping & OOO Control":
