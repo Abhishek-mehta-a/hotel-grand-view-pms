@@ -625,18 +625,23 @@ elif menu == "🍽️ Room Service & KOT":
 
 # MODULE 8: CHECKOUT & GST BILLING
 elif "Checkout" in menu:
-    st.title("💳 Instant Checkout & Automated Billing")
+    st.title("💳 Instant Checkout, Guest Edit & Billing Control")
 
-    # Ultra-safe query: No risky SQL joins that crash on missing columns
+    # Fetch active bookings with facility base rate fallback
     active_b = fetch_dataframe("""
-        SELECT * FROM bookings 
-        WHERE UPPER(TRIM(status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED')
+        SELECT 
+            b.*,
+            f.base_mrp
+        FROM bookings b
+        LEFT JOIN facilities f ON LOWER(TRIM(b.facility_id)) = LOWER(TRIM(f.facility_id))
+        WHERE UPPER(TRIM(b.status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED')
+        ORDER BY b.facility_id ASC;
     """)
 
     if active_b.empty:
         st.info("ℹ️ Abhi koi active/occupied room checkout ke liye available nahi hai.")
     else:
-        # Safe Guest Name Helper
+        # Helper function to find best guest name
         def extract_guest_name(r):
             for col in ['primary_guest_name', 'guest_name', 'name']:
                 if col in r and pd.notnull(r[col]) and str(r[col]).strip() not in ['', 'None', 'nan']:
@@ -652,8 +657,8 @@ elif "Checkout" in menu:
         b_id = booking_options[selected_label]
         rec = active_b[active_b['booking_id'] == b_id].iloc[0]
 
-        # Fetch Optional Guest Profile Details Safely
-        g_phone, g_id_type, g_id_num = 'N/A', 'ID', 'N/A'
+        # Dynamic Guest Table Fetching
+        g_phone, g_id_type, g_id_num = 'N/A', 'Aadhaar / ID', 'N/A'
         if 'guest_id' in rec and pd.notnull(rec['guest_id']):
             try:
                 g_df = fetch_dataframe(f"SELECT * FROM guests WHERE guest_id = {int(rec['guest_id'])}")
@@ -674,14 +679,21 @@ elif "Checkout" in menu:
             except Exception:
                 pass
 
-        # Safe Column Values
+        # Field Extraction
         guest_name = extract_guest_name(rec)
         facility_id = str(rec.get('facility_id', 'N/A'))
-        comp_name = str(rec.get('company_name')) if pd.notnull(rec.get('company_name')) and str(rec.get('company_name')).strip() != '' else 'N/A'
-        comp_gst = str(rec.get('company_gst')) if pd.notnull(rec.get('company_gst')) and str(rec.get('company_gst')).strip() != '' else 'N/A'
-        b_source = str(rec.get('booking_source')) if pd.notnull(rec.get('booking_source')) else 'Direct'
+        comp_name = str(rec.get('company_name')) if pd.notnull(rec.get('company_name')) and str(rec.get('company_name')).strip() not in ['', 'None', 'nan'] else 'N/A'
+        comp_gst = str(rec.get('company_gst')) if pd.notnull(rec.get('company_gst')) and str(rec.get('company_gst')).strip() not in ['', 'None', 'nan'] else 'N/A'
+        b_source = str(rec.get('booking_source')) if pd.notnull(rec.get('booking_source')) and str(rec.get('booking_source')).strip() not in ['', 'None', 'nan'] else 'Direct'
 
-        # Safe Date Math
+        # Safe Tariff Rate Calculation (Fallback to Facility Base MRP if override_rate is 0 or null)
+        override_r = float(rec.get('override_rate', 0.0)) if pd.notnull(rec.get('override_rate')) else 0.0
+        base_mrp_r = float(rec.get('base_mrp', 0.0)) if pd.notnull(rec.get('base_mrp')) else 0.0
+        daily_rate = override_r if override_r > 0 else base_mrp_r
+
+        advance_paid = float(rec.get('advance_amount', 0.0)) if pd.notnull(rec.get('advance_amount')) else 0.0
+
+        # Stay Duration Math
         try:
             check_in_dt = pd.to_datetime(rec.get('check_in')).date()
         except Exception:
@@ -697,9 +709,7 @@ elif "Checkout" in menu:
         water_df = fetch_dataframe(f"SELECT SUM(total_cost) as total FROM water_bottle_logs WHERE booking_id = {int(b_id)}")
         water_sub = float(water_df.iloc[0]['total']) if not water_df.empty and pd.notnull(water_df.iloc[0]['total']) else 0.0
 
-        daily_rate = float(rec.get('override_rate', 0.0)) if pd.notnull(rec.get('override_rate')) else 0.0
-        advance_paid = float(rec.get('advance_amount', 0.0)) if pd.notnull(rec.get('advance_amount')) else 0.0
-
+        # Tax & Totals
         tax_details = calculate_taxes(daily_rate, days_stayed, food_sub)
         base_rent_total = tax_details.get('base_rent_total', daily_rate * days_stayed)
         total_tax = tax_details.get('total_tax', 0.0)
@@ -708,8 +718,56 @@ elif "Checkout" in menu:
         net_payable = grand_total - advance_paid
 
         st.markdown("---")
-        
-        # Line-by-Line Structured Guest Details & Bill Breakdown
+
+        # EDIT EXPANDER TO FIX CHECK-IN MISTAKES
+        with st.expander("✏️ Edit Guest & Booking Details (Correct Mistakes in Rate, Name, ID, or Advance)"):
+            st.info("💡 Agar check-in ke waqt koi detail galat fill ho gayi thi, to aap ise yahan update kar sakte hain:")
+            with st.form(key=f"edit_form_{b_id}"):
+                ec1, ec2 = st.columns(2)
+                with ec1:
+                    e_guest_name = st.text_input("Guest Full Name", value=guest_name)
+                    e_phone = st.text_input("Mobile / Phone Number", value=g_phone if g_phone != 'N/A' else '')
+                    e_id_type = st.selectbox("ID Proof Type", ["Aadhaar Card", "PAN Card", "Passport", "Driving License", "Voter ID", "Other ID"], index=0)
+                    e_id_num = st.text_input("ID Proof Number", value=g_id_num if g_id_num != 'N/A' else '')
+                with ec2:
+                    e_rate = st.number_input("Daily Room Rate (₹)", value=float(daily_rate), min_value=0.0, step=100.0)
+                    e_advance = st.number_input("Advance Amount Paid (₹)", value=float(advance_paid), min_value=0.0, step=100.0)
+                    e_company = st.text_input("Company Name", value=comp_name if comp_name != 'N/A' else '')
+                    e_gst = st.text_input("Company GST Number", value=comp_gst if comp_gst != 'N/A' else '')
+
+                submit_edit = st.form_submit_button("💾 Save & Recalculate Invoice", type="primary")
+                if submit_edit:
+                    # Update Bookings Table
+                    execute_query("""
+                        UPDATE bookings 
+                        SET primary_guest_name = %s, 
+                            override_rate = %s, 
+                            advance_amount = %s, 
+                            company_name = %s, 
+                            company_gst = %s 
+                        WHERE booking_id = %s
+                    """, (e_guest_name, e_rate, e_advance, e_company, e_gst, int(b_id)))
+
+                    # Update Guests Table if guest_id exists
+                    if pd.notnull(rec.get('guest_id')):
+                        try:
+                            execute_query("""
+                                UPDATE guests 
+                                SET primary_guest_name = %s, 
+                                    phone_number = %s, 
+                                    id_proof_type = %s, 
+                                    id_proof_number = %s 
+                                WHERE guest_id = %s
+                            """, (e_guest_name, e_phone, e_id_type, e_id_num, int(rec['guest_id'])))
+                        except Exception:
+                            pass
+
+                    st.success("✅ Booking details updated successfully!")
+                    st.rerun()
+
+        st.markdown("<br>", unsafe_allow_html=True)
+
+        # LINE-BY-LINE GUEST DETAILS & INVOICE BREAKDOWN
         col_info, col_bill = st.columns([1, 1])
 
         with col_info:
@@ -744,25 +802,57 @@ elif "Checkout" in menu:
             """, unsafe_allow_html=True)
 
         st.markdown("<br>", unsafe_allow_html=True)
-        
-        # Single-Click Settlement
-        c1, c2 = st.columns([1, 1])
-        with c1:
-            is_btc = st.checkbox("🏢 Bill to Company (Corporate Debtors Ledger)")
-        
-        with c2:
-            if st.button("⚡ Complete Settlement & Generate Checkout", type="primary", use_container_width=True):
-                execute_query(f"UPDATE bookings SET status = 'Completed', check_out = CURRENT_TIMESTAMP WHERE booking_id = {int(b_id)}")
-                execute_query(f"UPDATE facilities SET status = 'Dirty' WHERE facility_id = '{facility_id}'")
-                
-                if is_btc and comp_name != 'N/A':
-                    execute_query("""
-                        INSERT INTO corporate_debtors (company_name, company_gst, booking_id, amount_due) 
-                        VALUES (%s, %s, %s, %s)
-                    """, (comp_name, comp_gst if comp_gst != 'N/A' else '', int(b_id), net_payable))
-                
-                st.success(f"✅ Room {facility_id} checked out successfully! Status set to Dirty.")
-                st.rerun()
+
+        # PRINT SLIP & CHECKOUT BUTTONS
+        c_print, c_btc, c_checkout = st.columns([1, 1, 1.2])
+
+        with c_print:
+            # Printable Guest Slip / ID Badge Option
+            show_print = st.button("🖨️ Print Guest Slip / ID Badge", use_container_width=True)
+
+        with c_btc:
+            is_btc = st.checkbox("🏢 Bill to Company (BTC)")
+
+        with c_checkout:
+            do_checkout = st.button("⚡ Complete Settlement & Checkout", type="primary", use_container_width=True)
+
+        if show_print:
+            st.markdown("---")
+            st.markdown("### 🖨️ Printable Registration & ID Slip")
+            printable_html = f"""
+            <div id="printableArea" style="background-color: #ffffff; color: #000000; padding: 25px; border-radius: 8px; font-family: Arial, sans-serif; border: 2px solid #000; max-width: 600px; margin: auto;">
+                <h2 style="text-align: center; margin-bottom: 5px; color: #1e293b;">HOTEL GRAND VIEW</h2>
+                <p style="text-align: center; font-size: 12px; margin-top: 0;">GUEST REGISTRATION & ID SLIP</p>
+                <hr style="border: 1px solid #000;">
+                <table style="width: 100%; font-size: 14px; line-height: 1.8;">
+                    <tr><td><b>Booking ID:</b> #{b_id}</td><td><b>Room No:</b> {facility_id}</td></tr>
+                    <tr><td><b>Guest Name:</b> {guest_name}</td><td><b>Phone:</b> {g_phone}</td></tr>
+                    <tr><td><b>ID Proof Type:</b> {g_id_type}</td><td><b>ID Number:</b> {g_id_num}</td></tr>
+                    <tr><td><b>Check-In Date:</b> {check_in_dt.strftime('%d-%b-%Y')}</td><td><b>Stay Days:</b> {days_stayed}</td></tr>
+                    <tr><td><b>Company:</b> {comp_name}</td><td><b>GST:</b> {comp_gst}</td></tr>
+                </table>
+                <hr style="border: 1px dashed #000; margin-top: 15px;">
+                <p style="text-align: right; margin-top: 30px;"><b>Authorized Signature:</b> _______________________</p>
+            </div>
+            <br>
+            <div style="text-align: center;">
+                <button onclick="window.print()" style="background-color: #0284c7; color: white; padding: 10px 20px; border: none; border-radius: 5px; cursor: pointer; font-weight: bold;">🖨️ Click Here to Print Slip</button>
+            </div>
+            """
+            st.components.v1.html(printable_html, height=350, scrolling=True)
+
+        if do_checkout:
+            execute_query(f"UPDATE bookings SET status = 'Completed', check_out = CURRENT_TIMESTAMP WHERE booking_id = {int(b_id)}")
+            execute_query(f"UPDATE facilities SET status = 'Dirty' WHERE facility_id = '{facility_id}'")
+            
+            if is_btc and comp_name != 'N/A':
+                execute_query("""
+                    INSERT INTO corporate_debtors (company_name, company_gst, booking_id, amount_due) 
+                    VALUES (%s, %s, %s, %s)
+                """, (comp_name, comp_gst if comp_gst != 'N/A' else '', int(b_id), net_payable))
+            
+            st.success(f"✅ Room {facility_id} checked out successfully! Status set to Dirty.")
+            st.rerun()
 # MODULE 7.3: HOUSEKEEPING CONTROL
 elif menu == "🧹 Housekeeping & OOO Control":
     st.title("🧹 Housekeeping Inspector Panel")
