@@ -624,10 +624,10 @@ elif menu == "🍽️ Room Service & KOT":
                 st.success(f"{w_qty} Water Bottles added!")
 
 # MODULE 8: CHECKOUT & GST BILLING
-elif menu == "💳 Checkout & GST Billing":
+elif "Checkout" in menu:
     st.title("💳 Instant Checkout & Automated Billing")
 
-    # Flexible SQL to fetch all active/occupied bookings safely
+    # Fetch active/occupied bookings safely with LEFT JOIN
     active_b = fetch_dataframe("""
         SELECT 
             b.booking_id, 
@@ -664,7 +664,7 @@ elif menu == "💳 Checkout & GST Billing":
         # Safe Date Conversion
         try:
             check_in_dt = pd.to_datetime(rec['check_in']).date()
-        except:
+        except Exception:
             check_in_dt = datetime.now().date()
             
         today_dt = datetime.now().date()
@@ -690,7 +690,7 @@ elif menu == "💳 Checkout & GST Billing":
 
         st.markdown("---")
         
-        # Line-by-Line Structured Guest Details Card
+        # Line-by-Line Structured Guest Details Card & Bill Breakdown
         col_info, col_bill = st.columns([1, 1])
 
         with col_info:
@@ -726,42 +726,24 @@ elif menu == "💳 Checkout & GST Billing":
 
         st.markdown("<br>", unsafe_allow_html=True)
         
-        # Checkout Execution Controls
+        # Checkout Execution
         c1, c2 = st.columns([1, 1])
         with c1:
             is_btc = st.checkbox("🏢 Bill to Company (Corporate Debtors Ledger)")
         
         with c2:
             if st.button("⚡ Complete Settlement & Generate Checkout", type="primary", use_container_width=True):
-                # 1. Update Booking Record
-                execute_query(f"""
-                    UPDATE bookings 
-                    SET status = 'Completed', 
-                        check_out = CURRENT_TIMESTAMP 
-                    WHERE booking_id = {int(b_id)}
-                """)
+                execute_query(f"UPDATE bookings SET status = 'Completed', check_out = CURRENT_TIMESTAMP WHERE booking_id = {int(b_id)}")
+                execute_query(f"UPDATE facilities SET status = 'Dirty' WHERE facility_id = '{rec['facility_id']}'")
                 
-                # 2. Update Facility Status to Dirty
-                execute_query(f"""
-                    UPDATE facilities 
-                    SET status = 'Dirty' 
-                    WHERE facility_id = '{rec['facility_id']}'
-                """)
-                
-                # 3. Log Corporate Ledger if BTC checked
                 if is_btc and rec.get('company_name'):
                     execute_query("""
                         INSERT INTO corporate_debtors (company_name, company_gst, booking_id, amount_due) 
                         VALUES (%s, %s, %s, %s)
                     """, (rec['company_name'], rec.get('company_gst', ''), int(b_id), net_payable))
                 
-                # 4. Audit Action Log
-                if 'current_user' in st.session_state:
-                    log_audit_action(st.session_state['current_user']['user_id'], "CHECKOUT", f"facility_id={rec['facility_id']}", f"Checkout settled for ₹{net_payable:,.2f}")
-
                 st.success(f"✅ Room {rec['facility_id']} checked out successfully! Status set to Dirty.")
                 st.rerun()
-
 # MODULE 7.3: HOUSEKEEPING CONTROL
 elif menu == "🧹 Housekeeping & OOO Control":
     st.title("🧹 Housekeeping Inspector Panel")
