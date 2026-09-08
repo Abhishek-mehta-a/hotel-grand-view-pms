@@ -627,21 +627,15 @@ elif menu == "🍽️ Room Service & KOT":
 elif "Checkout" in menu:
     st.title("💳 Instant Checkout & Automated Billing")
 
-    # Fetch active/occupied bookings safely with LEFT JOIN
+    # Safe Query with wildcard selection to eliminate UndefinedColumn errors
     active_b = fetch_dataframe("""
-        SELECT 
-            b.booking_id, 
-            b.facility_id, 
-            b.override_rate, 
-            b.check_in, 
-            b.advance_amount, 
-            b.primary_guest_name,
-            b.company_name,
-            b.company_gst,
-            b.booking_source,
-            g.phone_number,
-            g.id_proof_type,
-            g.id_proof_number
+        SELECT b.*, 
+               g.phone_number, 
+               g.id_proof_type, 
+               g.id_proof_number,
+               g.primary_guest_name AS guest_name_from_g,
+               g.company_name AS company_from_g,
+               g.gst_number AS gst_from_g
         FROM bookings b 
         LEFT JOIN guests g ON b.guest_id = g.guest_id
         WHERE UPPER(TRIM(b.status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED')
@@ -651,9 +645,15 @@ elif "Checkout" in menu:
     if active_b.empty:
         st.info("ℹ️ Abhi koi active/occupied room checkout ke liye available nahi hai.")
     else:
-        # Selectbox with Room Number and Guest Name
+        # Safe Guest Name Helper
+        def extract_guest_name(r):
+            for col in ['primary_guest_name', 'guest_name_from_g', 'guest_name', 'name']:
+                if col in r and pd.notnull(r[col]) and str(r[col]).strip() not in ['', 'None', 'nan']:
+                    return str(r[col]).strip()
+            return "Guest"
+
         booking_options = {
-            f"Room {row['facility_id']} - {row['primary_guest_name']} (Booking #{row['booking_id']})": row['booking_id'] 
+            f"Room {row.get('facility_id', 'N/A')} - {extract_guest_name(row)} (Booking #{row.get('booking_id')})": row.get('booking_id') 
             for _, row in active_b.iterrows()
         }
         
@@ -661,25 +661,36 @@ elif "Checkout" in menu:
         b_id = booking_options[selected_label]
         rec = active_b[active_b['booking_id'] == b_id].iloc[0]
 
-        # Safe Date Conversion
+        # Safe Column Readers
+        guest_name = extract_guest_name(rec)
+        facility_id = str(rec.get('facility_id', 'N/A'))
+        
+        phone_no = rec.get('phone_number') if pd.notnull(rec.get('phone_number')) else 'N/A'
+        id_type = rec.get('id_proof_type') if pd.notnull(rec.get('id_proof_type')) else 'ID'
+        id_num = rec.get('id_proof_number') if pd.notnull(rec.get('id_proof_number')) else 'N/A'
+        
+        comp_name = rec.get('company_name') or rec.get('company_from_g') or 'N/A'
+        comp_gst = rec.get('company_gst') or rec.get('gst_from_g') or 'N/A'
+        b_source = rec.get('booking_source') if pd.notnull(rec.get('booking_source')) else 'Direct'
+
+        # Safe Date & Stay Math
         try:
-            check_in_dt = pd.to_datetime(rec['check_in']).date()
+            check_in_dt = pd.to_datetime(rec.get('check_in')).date()
         except Exception:
             check_in_dt = datetime.now().date()
             
         today_dt = datetime.now().date()
         days_stayed = max((today_dt - check_in_dt).days, 1)
 
-        # Calculate Auxiliary Charges
+        # Auxiliary Charges
         kot_df = fetch_dataframe(f"SELECT SUM(net_total) as total FROM kot_orders WHERE booking_id = {int(b_id)}")
         food_sub = float(kot_df.iloc[0]['total']) if not kot_df.empty and pd.notnull(kot_df.iloc[0]['total']) else 0.0
 
         water_df = fetch_dataframe(f"SELECT SUM(total_cost) as total FROM water_bottle_logs WHERE booking_id = {int(b_id)}")
         water_sub = float(water_df.iloc[0]['total']) if not water_df.empty and pd.notnull(water_df.iloc[0]['total']) else 0.0
 
-        # Calculations
-        daily_rate = float(rec['override_rate']) if pd.notnull(rec['override_rate']) else 0.0
-        advance_paid = float(rec['advance_amount']) if pd.notnull(rec['advance_amount']) else 0.0
+        daily_rate = float(rec.get('override_rate', 0.0)) if pd.notnull(rec.get('override_rate')) else 0.0
+        advance_paid = float(rec.get('advance_amount', 0.0)) if pd.notnull(rec.get('advance_amount')) else 0.0
 
         tax_details = calculate_taxes(daily_rate, days_stayed, food_sub)
         base_rent_total = tax_details.get('base_rent_total', daily_rate * days_stayed)
@@ -690,21 +701,21 @@ elif "Checkout" in menu:
 
         st.markdown("---")
         
-        # Line-by-Line Structured Guest Details Card & Bill Breakdown
+        # Line-by-Line Guest Card & Bill
         col_info, col_bill = st.columns([1, 1])
 
         with col_info:
             st.markdown("### 👤 Guest & Check-in Details")
             st.markdown(f"""
             <div style="background-color: #1e293b; padding: 15px; border-radius: 10px; border: 1px solid #334155; font-size: 14px; line-height: 1.8;">
-                <b>🚪 Room / Facility:</b> <span style="color:#38bdf8;">{rec['facility_id']}</span><br>
-                <b>👤 Guest Name:</b> {rec['primary_guest_name']}<br>
-                <b>📞 Phone Number:</b> {rec.get('phone_number') if pd.notnull(rec.get('phone_number')) else 'N/A'}<br>
-                <b>🪪 ID Proof:</b> {rec.get('id_proof_type', 'ID')} - <span style="color:#fde047;">{rec.get('id_proof_number', 'N/A')}</span><br>
-                <b>🏢 Company / GST:</b> {rec.get('company_name', 'N/A')} ({rec.get('company_gst', 'N/A')})<br>
+                <b>🚪 Room / Facility:</b> <span style="color:#38bdf8;">{facility_id}</span><br>
+                <b>👤 Guest Name:</b> {guest_name}<br>
+                <b>📞 Phone Number:</b> {phone_no}<br>
+                <b>🪪 ID Proof:</b> {id_type} - <span style="color:#fde047;">{id_num}</span><br>
+                <b>🏢 Company / GST:</b> {comp_name} ({comp_gst})<br>
                 <b>📅 Check-In Date:</b> {check_in_dt.strftime('%d-%b-%Y')}<br>
                 <b>⏱️ Total Stay Duration:</b> <span style="color:#4ade80;">{days_stayed} Day(s)</span><br>
-                <b>🌐 Booking Source:</b> {rec.get('booking_source', 'Direct')}
+                <b>🌐 Booking Source:</b> {b_source}
             </div>
             """, unsafe_allow_html=True)
 
@@ -726,7 +737,7 @@ elif "Checkout" in menu:
 
         st.markdown("<br>", unsafe_allow_html=True)
         
-        # Checkout Execution
+        # Single Click Checkout
         c1, c2 = st.columns([1, 1])
         with c1:
             is_btc = st.checkbox("🏢 Bill to Company (Corporate Debtors Ledger)")
@@ -734,15 +745,15 @@ elif "Checkout" in menu:
         with c2:
             if st.button("⚡ Complete Settlement & Generate Checkout", type="primary", use_container_width=True):
                 execute_query(f"UPDATE bookings SET status = 'Completed', check_out = CURRENT_TIMESTAMP WHERE booking_id = {int(b_id)}")
-                execute_query(f"UPDATE facilities SET status = 'Dirty' WHERE facility_id = '{rec['facility_id']}'")
+                execute_query(f"UPDATE facilities SET status = 'Dirty' WHERE facility_id = '{facility_id}'")
                 
-                if is_btc and rec.get('company_name'):
+                if is_btc and comp_name != 'N/A':
                     execute_query("""
                         INSERT INTO corporate_debtors (company_name, company_gst, booking_id, amount_due) 
                         VALUES (%s, %s, %s, %s)
-                    """, (rec['company_name'], rec.get('company_gst', ''), int(b_id), net_payable))
+                    """, (comp_name, comp_gst if comp_gst != 'N/A' else '', int(b_id), net_payable))
                 
-                st.success(f"✅ Room {rec['facility_id']} checked out successfully! Status set to Dirty.")
+                st.success(f"✅ Room {facility_id} checked out successfully! Status set to Dirty.")
                 st.rerun()
 # MODULE 7.3: HOUSEKEEPING CONTROL
 elif menu == "🧹 Housekeeping & OOO Control":
