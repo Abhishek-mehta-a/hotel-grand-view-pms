@@ -1,4 +1,3 @@
-import math
 import streamlit as st
 import pandas as pd
 from datetime import datetime, date, timedelta
@@ -159,17 +158,7 @@ st.markdown("""
 """, unsafe_allow_html=True)
 # ==================== MODULE 2: LIVE ROOM MATRIX GRID ====================
 if menu == "💻 Live Room Matrix Grid":
-    def calc_11am_days(check_in_time):
-        if pd.isnull(check_in_time) or not check_in_time:
-            return 1
-        try:
-            c_in = pd.to_datetime(check_in_time)
-            now = datetime.now()
-            diff_hours = (now - c_in).total_seconds() / 3600.0
-            days = math.ceil(diff_hours / 24.0)
-            return max(days, 1)
-        except Exception:
-            return 1
+    
     # 🌟 Fixed CSS & Clean Matrix Grid Styles
     st.markdown("""
     <style>
@@ -417,41 +406,35 @@ if menu == "💻 Live Room Matrix Grid":
             amt = row.get('base_mrp')
             amount_str = f"₹{float(amt):,.0f}" if amt and pd.notnull(amt) and str(amt).strip() not in ['', 'None', 'nan'] else 'N/A'
             
-            # Check-out Date & 11 AM Days Calculation
-        c_out = row.get('check_out')
-        checkout = str(c_out)[:10] if c_out and pd.notnull(c_out) and str(c_out)[:10] not in ['', 'None', 'nan'] else 'N/A'
-        
-        c_in_time = row.get('check_in')
-        days_stayed = calc_11am_days(c_in_time) if status_class in ['occupied', 'checked-in'] else 0
+            # Check-out Date
+            c_out = row.get('check_out')
+            checkout = str(c_out)[:10] if c_out and pd.notnull(c_out) and str(c_out)[:10] not in ['', 'None', 'nan'] else 'N/A'
+            
+            # Booking Source
+            b_src = row.get('booking_source')
+            source = str(b_src) if b_src and pd.notnull(b_src) and str(b_src).strip() not in ['', 'None', 'nan'] else 'Direct / Walk-In'
+            
+            # Notes
+            b_notes = row.get('notes')
+            notes = str(b_notes).strip() if b_notes and pd.notnull(b_notes) and str(b_notes).strip() not in ['', 'None', 'nan'] else ''
 
-        # Booking Source
-        b_src = row.get('booking_source')
-        source = str(b_src) if b_src and pd.notnull(b_src) and str(b_src).strip() not in ['', 'None', 'nan'] else 'Direct / Walk-In'
+            notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📝 <b style='color:#fde047;'>Notes:</b> {notes}</div>" if notes else ""
 
-        # Notes
-        b_notes = row.get('notes')
-        notes = str(b_notes).strip() if b_notes and pd.notnull(b_notes) and str(b_notes).strip() not in ['', 'None', 'nan'] else ''
-
-        notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📌 <b>{notes}</b></div>" if notes else ""
-        days_badge = f"<span style='position: absolute; top: 4px; right: 6px; background: rgba(0,0,0,0.6); color: #fff; font-size: 10px; font-weight: bold; padding: 1px 5px; border-radius: 6px;'>{days_stayed}D</span>" if days_stayed > 0 else ""
-
-        card_html = (
-            f"<div class='room-box status-{status_class}'>"
-            f"{days_badge}"
-            f"<div class='room-number'>{room_no}</div>"
-            f"<div class='room-type'>{room_type}</div>"
-            f"<div class='room-tooltip'>"
-            f"<div class='tooltip-row'>🏢 <b>Facility:</b> {room_no} ({room_type})</div>"
-            f"<div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>"
-            f"<div class='tooltip-row'>⏱️ <b>Stayed:</b> {days_stayed} Day(s) (11 AM Cycle)</div>"
-            f"<div class='tooltip-row'>💰 <b>Amount:</b> {amount_str}</div>"
-            f"<div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>"
-            f"<div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>"
-            f"{notes_html}"
-            f"</div>"
-            f"</div>"
-        )  # <-- Line 452 par ye closing bracket zarur lagayein
-        grid_items.append(card_html)
+            card_html = (
+                f"<div class='room-box status-{status_class}'>"
+                f"<div class='room-number'>{room_no}</div>"
+                f"<div class='room-type'>{room_type}</div>"
+                f"<div class='room-tooltip'>"
+                f"<div class='tooltip-row'>🚪 <b>Facility:</b> {room_no} ({room_type})</div>"
+                f"<div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>"
+                f"<div class='tooltip-row'>💰 <b>Amount:</b> {amount_str}</div>"
+                f"<div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>"
+                f"<div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>"
+                f"{notes_html}"
+                f"</div>"
+                f"</div>"
+            )
+            grid_items.append(card_html)
 
     if grid_items:
         full_grid_html = f"<div class='matrix-container'>{''.join(grid_items)}</div>"
@@ -697,7 +680,7 @@ elif "Checkout" in menu:
         b_source = get_val(rec, ['booking_source', 'source'], "Direct / Walk-In")
         facility_id = get_val(rec, ['facility_id', 'room_no'], "N/A")
 
-        # If phone/ID missing in bookings, try fetching from guests table
+        # Fallback to guests table if phone/ID missing
         if (g_phone == "N/A" or g_id_num == "N/A") and 'guest_id' in rec.index and pd.notnull(rec['guest_id']):
             try:
                 g_df = fetch_dataframe(f"SELECT * FROM guests WHERE guest_id = {int(rec['guest_id'])}")
@@ -736,9 +719,8 @@ elif "Checkout" in menu:
 
         base_rent_total = daily_rate * days_stayed
         
-        # 🔥 FIXED TAX: Flat 5% GST Calculation
-        subtotal_before_tax = base_rent_total + food_sub
-        total_tax = round(subtotal_before_tax * 0.05, 2)
+        # 🔥 TAX MODIFICATION: 5% GST calculated strictly ONLY on Room Rent (Food & Water Excluded)
+        total_tax = round(base_rent_total * 0.05, 2)
 
         grand_total = base_rent_total + food_sub + water_sub + total_tax
         net_payable = grand_total - advance_paid
@@ -803,7 +785,7 @@ elif "Checkout" in menu:
                 <b>🏠 Room Charges ({days_stayed} days @ ₹{daily_rate:,.0f}):</b> ₹{base_rent_total:,.2f}<br>
                 <b>🍽️ Food & KOT Total:</b> ₹{food_sub:,.2f}<br>
                 <b>💧 Water Bottle Charges:</b> ₹{water_sub:,.2f}<br>
-                <b>📊 GST & Taxes (5% Flat):</b> ₹{total_tax:,.2f}<br>
+                <b>📊 GST & Taxes (5% on Room Rent):</b> ₹{total_tax:,.2f}<br>
                 <hr style="margin: 8px 0; border-color: #334155;">
                 <b>💵 Grand Total:</b> ₹{grand_total:,.2f}<br>
                 <b>💳 Advance Paid:</b> <span style="color:#f87171;">- ₹{advance_paid:,.2f}</span><br>
