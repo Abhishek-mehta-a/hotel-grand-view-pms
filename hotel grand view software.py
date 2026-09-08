@@ -274,29 +274,166 @@ if menu == "💻 Live Room Matrix Grid":
         st.divider()
 
      # 4. Clean Inline Matrix Grid
+    # Matrix CSS Styling (Square Box + Hover Tooltip)
+    st.markdown("""
+    <style>
+    .matrix-container {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+        gap: 12px;
+        margin-top: 15px;
+        margin-bottom: 25px;
+    }
+    .room-box {
+        position: relative;
+        width: 100%;
+        aspect-ratio: 1 / 1; /* Perfect Square Box */
+        border-radius: 12px;
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        font-family: 'Segoe UI', sans-serif;
+        cursor: pointer;
+        transition: all 0.2s ease-in-out;
+        box-shadow: 0 4px 8px rgba(0,0,0,0.25);
+        text-align: center;
+        padding: 6px;
+        box-sizing: border-box;
+    }
+    .room-box:hover {
+        transform: translateY(-4px) scale(1.03);
+        box-shadow: 0 8px 16px rgba(0,0,0,0.4);
+        z-index: 50;
+    }
+    /* Status Colors */
+    .status-clean { background: linear-gradient(135deg, #10b981, #059669); color: #ffffff; }
+    .status-occupied { background: linear-gradient(135deg, #ef4444, #dc2626); color: #ffffff; }
+    .status-upcoming { background: linear-gradient(135deg, #f59e0b, #d97706); color: #ffffff; }
+    .status-dirty { background: linear-gradient(135deg, #6b7280, #4b5563); color: #ffffff; }
+    .status-ooo { background: linear-gradient(135deg, #374151, #1f2937); color: #ffffff; }
+
+    .room-number {
+        font-size: 22px;
+        font-weight: 800;
+        line-height: 1.1;
+    }
+    .room-type {
+        font-size: 10px;
+        font-weight: 600;
+        opacity: 0.95;
+        margin-top: 4px;
+        text-transform: uppercase;
+        background: rgba(0, 0, 0, 0.2);
+        padding: 2px 6px;
+        border-radius: 4px;
+    }
+
+    /* Popup Tooltip */
+    .room-tooltip {
+        visibility: hidden;
+        opacity: 0;
+        width: 210px;
+        background-color: #0f172a;
+        color: #f1f5f9;
+        text-align: left;
+        border-radius: 10px;
+        padding: 10px 12px;
+        position: absolute;
+        z-index: 100;
+        bottom: 115%;
+        left: 50%;
+        transform: translateX(-50%);
+        box-shadow: 0 10px 25px rgba(0,0,0,0.6);
+        border: 1px solid #334155;
+        transition: opacity 0.2s ease, visibility 0.2s ease;
+        font-size: 12px;
+        pointer-events: none;
+    }
+    .room-tooltip::after {
+        content: "";
+        position: absolute;
+        top: 100%;
+        left: 50%;
+        margin-left: -6px;
+        border-width: 6px;
+        border-style: solid;
+        border-color: #0f172a transparent transparent transparent;
+    }
+    .room-box:hover .room-tooltip {
+        visibility: visible;
+        opacity: 1;
+    }
+    .tooltip-row {
+        margin-bottom: 5px;
+        line-height: 1.3;
+    }
+    .tooltip-row b {
+        color: #94a3b8;
+    }
+    </style>
+    """, unsafe_allow_html=True)
+
+    # Room Type Categorization Function
+    def get_room_category(r_no):
+        try:
+            num = int(''.join(filter(str.isdigit, str(r_no))))
+            if 301 <= num <= 310:
+                return "Deluxe"
+            elif num == 311:
+                return "Non-AC"
+            elif 312 <= num <= 317:
+                return "Semi-Deluxe"
+            elif num == 318:
+                return "Suite"
+        except:
+            pass
+        return "Deluxe"
+
+    # 4. Clean Inline Matrix Grid Loop
     grid_items = []
 
     for _, row in rooms_df.iterrows():
         room_no = row['facility_id']
         status = str(row.get('display_status', row.get('status', 'Clean'))).lower().strip()
+        room_type = get_room_category(room_no)
         
-        # Details extract karein
+        # Primary Guest Name
         g_name = row.get('guest_name')
         guest = str(g_name).title() if pd.notnull(g_name) and str(g_name).strip() not in ['', 'None', 'nan'] else 'N/A'
         
+        # Amount (MRP / Tariff)
+        amt = row.get('base_mrp')
+        amount_str = f"₹{float(amt):,.0f}" if pd.notnull(amt) and str(amt).strip() not in ['', 'None', 'nan'] else 'N/A'
+        
+        # Expected Check-out Date
         c_out = row.get('check_out')
         checkout = str(c_out)[:10] if pd.notnull(c_out) and str(c_out).strip() not in ['', 'None', 'nan'] else 'N/A'
         
+        # Booking Source
         b_src = row.get('booking_source')
         source = str(b_src) if pd.notnull(b_src) and str(b_src).strip() not in ['', 'None', 'nan'] else 'Direct / Walk-In'
         
+        # Notes
         b_notes = row.get('notes')
         notes = str(b_notes).strip() if pd.notnull(b_notes) and str(b_notes).strip() not in ['', 'None', 'nan'] else ''
 
-        notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📝 <b>Notes:</b> {notes}</div>" if notes else ""
+        notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📝 <b style='color:#fde047;'>Notes:</b> {notes}</div>" if notes else ""
 
-        card_html = f"""<div class='room-box status-{status}'><div class='room-number'>{room_no}</div><div class='room-tooltip'><div class='tooltip-row'>🚪 <b>Room:</b> {room_no}</div><div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div><div class='tooltip-row'>🌐 <b>Source:</b> {source}</div><div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>{notes_html}</div></div>"""
-
+        card_html = f"""
+        <div class='room-box status-{status}'>
+            <div class='room-number'>{room_no}</div>
+            <div class='room-type'>{room_type}</div>
+            <div class='room-tooltip'>
+                <div class='tooltip-row'>🚪 <b>Room:</b> {room_no} ({room_type})</div>
+                <div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>
+                <div class='tooltip-row'>💰 <b>Amount:</b> {amount_str}</div>
+                <div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>
+                <div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>
+                {notes_html}
+            </div>
+        </div>
+        """
         grid_items.append(card_html)
 
     if grid_items:
