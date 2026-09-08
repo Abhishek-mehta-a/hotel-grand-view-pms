@@ -274,7 +274,6 @@ if menu == "💻 Live Room Matrix Grid":
         st.divider()
 
      # 4. Clean Inline Matrix Grid
-    # 4. Clean Inline Matrix Grid
     grid_items = []
 
     for _, row in rooms_df.iterrows():
