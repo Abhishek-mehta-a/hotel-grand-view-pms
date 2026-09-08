@@ -1,3 +1,4 @@
+import math
 import streamlit as st
 import pandas as pd
 from datetime import datetime, date, timedelta
@@ -158,7 +159,17 @@ st.markdown("""
 """, unsafe_allow_html=True)
 # ==================== MODULE 2: LIVE ROOM MATRIX GRID ====================
 if menu == "💻 Live Room Matrix Grid":
-    
+    def calc_11am_days(check_in_time):
+        if pd.isnull(check_in_time) or not check_in_time:
+            return 1
+        try:
+            c_in = pd.to_datetime(check_in_time)
+            now = datetime.now()
+            diff_hours = (now - c_in).total_seconds() / 3600.0
+            days = math.ceil(diff_hours / 24.0)
+            return max(days, 1)
+        except Exception:
+            return 1
     # 🌟 Fixed CSS & Clean Matrix Grid Styles
     st.markdown("""
     <style>
@@ -406,54 +417,64 @@ if menu == "💻 Live Room Matrix Grid":
             amt = row.get('base_mrp')
             amount_str = f"₹{float(amt):,.0f}" if amt and pd.notnull(amt) and str(amt).strip() not in ['', 'None', 'nan'] else 'N/A'
             
-            # Check-out Date
-            c_out = row.get('check_out')
-            checkout = str(c_out)[:10] if c_out and pd.notnull(c_out) and str(c_out)[:10] not in ['', 'None', 'nan'] else 'N/A'
-            
-            # Booking Source
-            b_src = row.get('booking_source')
-            source = str(b_src) if b_src and pd.notnull(b_src) and str(b_src).strip() not in ['', 'None', 'nan'] else 'Direct / Walk-In'
-            
-            # Notes
-            b_notes = row.get('notes')
-            notes = str(b_notes).strip() if b_notes and pd.notnull(b_notes) and str(b_notes).strip() not in ['', 'None', 'nan'] else ''
+            # Check-out Date & 11 AM Days Calculation
+        c_out = row.get('check_out')
+        checkout = str(c_out)[:10] if c_out and pd.notnull(c_out) and str(c_out)[:10] not in ['', 'None', 'nan'] else 'N/A'
+        
+        c_in_time = row.get('check_in')
+        days_stayed = calc_11am_days(c_in_time) if status_class in ['occupied', 'checked-in'] else 0
 
-            notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📝 <b style='color:#fde047;'>Notes:</b> {notes}</div>" if notes else ""
+        # Booking Source
+        b_src = row.get('booking_source')
+        source = str(b_src) if b_src and pd.notnull(b_src) and str(b_src).strip() not in ['', 'None', 'nan'] else 'Direct / Walk-In'
 
-            card_html = (
-                f"<div class='room-box status-{status_class}'>"
-                f"<div class='room-number'>{room_no}</div>"
-                f"<div class='room-type'>{room_type}</div>"
-                f"<div class='room-tooltip'>"
-                f"<div class='tooltip-row'>🚪 <b>Facility:</b> {room_no} ({room_type})</div>"
-                f"<div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>"
-                f"<div class='tooltip-row'>💰 <b>Amount:</b> {amount_str}</div>"
-                f"<div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>"
-                f"<div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>"
-                f"{notes_html}"
-                f"</div>"
-                f"</div>"
-            )
-            grid_items.append(card_html)
+        # Notes
+        b_notes = row.get('notes')
+        notes = str(b_notes).strip() if b_notes and pd.notnull(b_notes) and str(b_notes).strip() not in ['', 'None', 'nan'] else ''
+
+        notes_html = f"<div class='tooltip-row' style='color:#fde047; margin-top:4px;'>📌 <b>{notes}</b></div>" if notes else ""
+        days_badge = f"<span style='position: absolute; top: 4px; right: 6px; background: rgba(0,0,0,0.6); color: #fff; font-size: 10px; font-weight: bold; padding: 1px 5px; border-radius: 6px;'>{days_stayed}D</span>" if days_stayed > 0 else ""
+
+        card_html = (
+            f"<div class='room-box status-{status_class}'>"
+            f"{days_badge}"
+            f"<div class='room-number'>{room_no}</div>"
+            f"<div class='room-type'>{room_type}</div>"
+            f"<div class='room-tooltip'>"
+            f"<div class='tooltip-row'>🏢 <b>Facility:</b> {room_no} ({room_type})</div>"
+            f"<div class='tooltip-row'>👤 <b>Guest:</b> {guest}</div>"
+            f"<div class='tooltip-row'>⏱️ <b>Stayed:</b> {days_stayed} Day(s) (11 AM Cycle)</div>"
+            f"<div class='tooltip-row'>💰 <b>Amount:</b> {amount_str}</div>"
+            f"<div class='tooltip-row'>📅 <b>Check-out:</b> {checkout}</div>"
+            f"<div class='tooltip-row'>🌐 <b>Source:</b> {source}</div>"
+            f"{notes_html}"
+            f"</div>"
+            f"</div>"
+        )  # <-- Line 452 par ye closing bracket zarur lagayein
+        grid_items.append(card_html)
 
     if grid_items:
         full_grid_html = f"<div class='matrix-container'>{''.join(grid_items)}</div>"
         st.markdown(full_grid_html, unsafe_allow_html=True)
     else:
         st.warning("⚠️ Database se facilities data load nahi ho paya.")
+    # module 3: guest check-in
 elif menu == "🔑 Guest Check-In":
-        st.title("🔑 Detailed Guest Onboarding")
+    st.title("🔑 Detailed Guest Onboarding & Room Assignment")
 
-        inspected_rooms = fetch_dataframe(
-            "SELECT facility_id, facility_type, base_mrp FROM facilities WHERE status IN ('Inspected', 'Clean/Inspected') ORDER BY facility_id;"
-        )
+    inspected_rooms = fetch_dataframe("""
+        SELECT facility_id, facility_type, base_mrp 
+        FROM facilities 
+        WHERE status IN ('Inspected', 'Clean') 
+        ORDER BY facility_id ASC;
+    """)
 
-        if inspected_rooms.empty:
-            st.warning("⚠️ Koi bhi 'Inspected' ya 'Clean' room available nahi hai check-in ke liye.")
-        else:
-            with st.form("checkin_form", clear_on_submit=False):
-               col1, col2 = st.columns(2)
-            
+    if inspected_rooms.empty:
+        st.warning("⚠️ Koi bhi 'Inspected' ya 'Clean' room available nahi hai check-in ke liye.")
+    else:
+        with st.form("checkin_form", clear_on_submit=False):
+            col1, col2 = st.columns(2)
+
             # --- COLUMN 1: Room, Financials & Stay Details ---
             with col1:
                 st.subheader("💳 Room & Payment Details")
@@ -463,15 +484,15 @@ elif menu == "🔑 Guest Check-In":
                     options=inspected_rooms['facility_id'].tolist(),
                     placeholder="Ek ya multiple rooms choose karein..."
                 )
-                
+
                 booking_source = st.selectbox(
                     "🌐 Booking Source / Channel *",
-                    options=["Direct / Walk-In", "MakeMyTrip (MMT)", "Goibibo", "Agoda", "Booking.com", "Phone Booking", "Corporate / Agent"],
+                    options=["Direct / Walk-In", "MakeMyTrip (MMT)", "Goibibo", "Agoda", "Booking.com", "Phone Booking", "Corporate"],
                     index=0
                 )
 
                 special_notes = st.text_area(
-                    "📌 Special Notes / Guest Remarks (Optional)", 
+                    "📌 Special Notes / Guest Remarks (Optional)",
                     placeholder="e.g. Extra mattress needed, Late check-out requested..."
                 )
 
@@ -481,7 +502,7 @@ elif menu == "🔑 Guest Check-In":
                 else:
                     total_mrp = 0.0
 
-                custom_rate = st.number_input("Customized Overridden Rate (₹ Total per day)", value=float(total_mrp), min_value=0.0)
+                custom_rate = st.number_input("Customized Overridden Rate (₹ Total per day)", value=float(total_mrp), min_value=0.0, step=100.0)
 
                 # Permission check
                 can_override = user_perms.get('can_override_price', True) if 'user_perms' in locals() else True
@@ -492,113 +513,112 @@ elif menu == "🔑 Guest Check-In":
                 with col_pay1:
                     advance_paid = st.number_input("Advance Paid (₹)", min_value=0.0, value=0.0, step=100.0)
                 with col_pay2:
-                    payment_mode = st.selectbox("Payment Mode", ["Cash", "UPI / Online", "Card", "Bank Transfer", "Other"])
+                    payment_mode = st.selectbox("Payment Mode", ["Cash", "UPI / Online", "Card", "Bank Transfer"])
 
                 expected_checkout = st.date_input("Expected Check-Out Date (Optional)", value=None)
 
-             
-                # --- COLUMN 2: Guest Profile & Documents ---
-                with col2:
-                    st.subheader("👤 Guest Information")
-                    
-                    primary_guest_name = st.text_input("Primary Guest Name *")
-                    additional_guests = st.text_area("Additional Guest Names (Optional)", placeholder="Saath me aaye baaki mehmaano ke naam yahan likhein...", height=68)
-                    
-                    col_g1, col_g2 = st.columns(2)
-                    with col_g1:
-                        father_husband_name = st.text_input("Father / Husband Name")
-                        age = st.number_input("Age", min_value=1, max_value=120, value=30)
-                    with col_g2:
-                        mobile_no = st.text_input("Mobile Number *")
-                        purpose_of_visit = st.selectbox("Purpose of Visit", ["Business", "Leisure", "Marriage", "Official", "Other"])
+            # --- COLUMN 2: Guest Profile & Documents ---
+            with col2:
+                st.subheader("👤 Guest Information")
 
-                    uploaded_docs = st.file_uploader(
-                        "Upload ID Documents (Aadhaar/Passport/Driving License)",
-                        accept_multiple_files=True,
-                        type=["png", "jpg", "jpeg", "pdf"]
-                    )
+                primary_guest_name = st.text_input("Primary Guest Name *", placeholder="Enter Full Name")
+                additional_guests = st.text_area("Additional Guest Names & Details (Optional)", placeholder="Saath me rehne waale doosre guests ke naam...")
 
-                st.divider()
+                col_g1, col_g2 = st.columns(2)
+                with col_g1:
+                    father_husband_name = st.text_input("Father / Husband Name")
+                    age = st.number_input("Age", min_value=1, max_value=120, value=30)
+                with col_g2:
+                    mobile_no = st.text_input("Mobile Number *", placeholder="10 Digit Number")
+                    purpose_of_visit = st.selectbox("Purpose of Visit", ["Business", "Leisure", "Marriage / Event", "Official", "Other"])
 
-                # --- COLUMN 3: Address & Corporate Info (Full Width) ---
-                st.subheader("📍 Travel & Corporate Details (Optional)")
-                col_a1, col_a2, col_a3 = st.columns(3)
-                
-                with col_a1:
-                    full_address = st.text_area("Full Address Tracking", height=100)
-                with col_a2:
-                    origin = st.text_input("Place of Origin (Coming From)")
-                    destination = st.text_input("Place of Destination (Going To)")
-                with col_a3:
-                    company_name = st.text_input("Company Name (Corporate)")
-                    company_gst = st.text_input("Company GSTIN")
+                uploaded_docs = st.file_uploader(
+                    "Upload ID Documents (Aadhaar/Passport/Driving License)",
+                    accept_multiple_files=True,
+                    type=["png", "jpg", "jpeg", "pdf"]
+                )
 
-                submit_button = st.form_submit_button("Complete Check-In", use_container_width=True)
+            st.divider()
 
-                if submit_button:
-                    if not selected_rooms:
-                        st.error("⚠️ Kam se kam ek room select karna zaroori hai!")
-                    elif not primary_guest_name or not mobile_no:
-                        st.error("⚠️ Primary Guest Name aur Mobile Number mandatory hain!")
-                    else:
-                        try:
-                            timestamp = int(time.time())
-                            guest_id = f"GST-{timestamp}"
+            # --- COLUMN 3: Address & Corporate Info (Full Width) ---
+            st.subheader("📍 Travel & Corporate Details (Optional)")
+            col_a1, col_a2, col_a3 = st.columns(3)
 
-                            # Document Upload File Names Handle Karein
-                            doc_paths = []
-                            if uploaded_docs:
-                                import os
-                                os.makedirs("uploads", exist_ok=True)
-                                for doc in uploaded_docs:
-                                    file_path = os.path.join("uploads", f"{timestamp}_{doc.name}")
-                                    with open(file_path, "wb") as f:
-                                        f.write(doc.getbuffer())
-                                    doc_paths.append(file_path)
-                            
-                            doc_paths_str = ",".join(doc_paths) if doc_paths else ""
+            with col_a1:
+                full_address = st.text_area("Full Address Tracking", height=100)
+            with col_a2:
+                origin = st.text_input("Place of Origin (Coming From)")
+                destination = st.text_input("Place of Destination (Going To)")
+            with col_a3:
+                company_name = st.text_input("Company Name (Corporate)")
+                company_gst = st.text_input("Company GSTIN")
 
-                            # 1. Primary Guest Profile Save Karein
-                            execute_query("""
-                                INSERT INTO guests (
-                                    guest_id, primary_guest_name, additional_guests, father_husband_name, 
-                                    age, mobile_no, full_address, origin, destination, 
-                                    company_name, company_gst, purpose_of_visit, id_proof_paths
-                                ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
-                            """, (
+            submit_button = st.form_submit_button("🚀 Complete Check-In", use_container_width=True, type="primary")
+
+            if submit_button:
+                if not selected_rooms:
+                    st.error("⚠️ Kam se kam ek room select karna zaroori hai!")
+                elif not primary_guest_name or not mobile_no:
+                    st.error("⚠️ Primary Guest Name aur Mobile Number mandatory hain!")
+                else:
+                    try:
+                        import time, os
+                        timestamp = int(time.time())
+                        guest_id = f"GST-{timestamp}"
+
+                        # Document Upload Handling
+                        doc_paths = []
+                        if uploaded_docs:
+                            os.makedirs("uploads", exist_ok=True)
+                            for doc in uploaded_docs:
+                                file_path = os.path.join("uploads", f"{timestamp}_{doc.name}")
+                                with open(file_path, "wb") as f:
+                                    f.write(doc.getbuffer())
+                                doc_paths.append(file_path)
+
+                        doc_paths_str = ",".join(doc_paths) if doc_paths else ""
+
+                        # 1. Primary Guest Profile Save
+                        execute_query("""
+                            INSERT INTO guests (
                                 guest_id, primary_guest_name, additional_guests, father_husband_name,
                                 age, mobile_no, full_address, origin, destination,
-                                company_name, company_gst, purpose_of_visit, doc_paths_str
+                                company_name, company_gst, purpose_of_visit, id_proof_paths
+                            ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s);
+                        """, (
+                            guest_id, primary_guest_name, additional_guests, father_husband_name,
+                            age, mobile_no, full_address, origin, destination,
+                            company_name, company_gst, purpose_of_visit, doc_paths_str
+                        ))
+
+                        # 2. Per-Room Booking & Status Update Loop
+                        num_rooms = len(selected_rooms)
+                        per_room_rate = custom_rate / num_rooms if num_rooms > 0 else 0
+                        per_room_advance = advance_paid / num_rooms if num_rooms > 0 else 0
+
+                        for r_id in selected_rooms:
+                            b_id = int(f"{r_id}{int(time.time()) % 10000}")
+                            execute_query("""
+                                INSERT INTO bookings (
+                                    booking_id, facility_id, guest_id, check_in, expected_check_out,
+                                    status, booking_source, rate_applied, advance_amount, payment_mode, notes
+                                ) VALUES (%s, %s, %s, NOW(), %s, 'Active', %s, %s, %s, %s, %s);
+                            """, (
+                                b_id, r_id, guest_id, 
+                                expected_checkout if expected_checkout else None,
+                                booking_source, per_room_rate, per_room_advance, payment_mode, special_notes
                             ))
 
-                            # 2. Per-Room Booking & Status Update Loop
-                            per_room_rate = custom_rate / len(selected_rooms) if len(selected_rooms) > 0 else custom_rate
-                            per_room_advance = advance_paid / len(selected_rooms) if len(selected_rooms) > 0 else advance_paid
+                            # Room Status 'Occupied' karein
+                            execute_query(f"UPDATE facilities SET status = 'Occupied' WHERE facility_id = '{r_id}';")
 
-                            for r_id in selected_rooms:
-                                # Pure number banayein taaki Postgres Integer table me error na aaye
-                                b_id = int(f"{r_id}{int(time.time()) % 10000}")
-                                execute_query("""
-                                    INSERT INTO bookings (
-                                        booking_id, facility_id, guest_id, check_in, expected_check_out, 
-                                        status, booking_source,rate_applied, advance_amount, payment_mode, notes
-                                    ) VALUES (%s, %s, %s, NOW(), %s, 'Active', %s, %s, %s, %s, %s);
-                                """, (
-                                    b_id, r_id, guest_id, 
-                                    expected_checkout if expected_checkout else None, 
-                                    per_room_rate, per_room_advance, payment_mode
-                                ))
+                        st.success(f"✅ Check-In Successful! Guest '{primary_guest_name}' allocated to Room(s): {', '.join(selected_rooms)}")
+                        time.sleep(1)
+                        st.session_state['menu'] = "📊 Live Room Matrix Grid"
+                        st.rerun()
 
-                                # Room Status 'Occupied' karein
-                                execute_query("UPDATE facilities SET status = 'Occupied' WHERE facility_id = %s;", (r_id,))
-                                st.success(f"🎉 Check-In Successful! Guest '{primary_guest_name}' allocated rooms: {', '.join(selected_rooms)}")
-                                import time
-                                time.sleep(1)
-                                st.session_state['menu'] = "💻 Live Room Matrix Grid"
-                                st.rerun()
-                            
-                        except Exception as e:
-                            st.error(f"Error during check-in: {e}")
+                    except Exception as e:
+                        st.error(f"❌ Error during check-in: {e}")
 
 # MODULE 6: ROOM SERVICE & KOT
 elif menu == "🍽️ Room Service & KOT":
@@ -677,7 +697,7 @@ elif "Checkout" in menu:
         b_source = get_val(rec, ['booking_source', 'source'], "Direct / Walk-In")
         facility_id = get_val(rec, ['facility_id', 'room_no'], "N/A")
 
-        # Fallback to guests table if phone/ID missing
+        # If phone/ID missing in bookings, try fetching from guests table
         if (g_phone == "N/A" or g_id_num == "N/A") and 'guest_id' in rec.index and pd.notnull(rec['guest_id']):
             try:
                 g_df = fetch_dataframe(f"SELECT * FROM guests WHERE guest_id = {int(rec['guest_id'])}")
@@ -716,8 +736,9 @@ elif "Checkout" in menu:
 
         base_rent_total = daily_rate * days_stayed
         
-        # 🔥 TAX MODIFICATION: 5% GST calculated strictly ONLY on Room Rent (Food & Water Excluded)
-        total_tax = round(base_rent_total * 0.05, 2)
+        # 🔥 FIXED TAX: Flat 5% GST Calculation
+        subtotal_before_tax = base_rent_total + food_sub
+        total_tax = round(subtotal_before_tax * 0.05, 2)
 
         grand_total = base_rent_total + food_sub + water_sub + total_tax
         net_payable = grand_total - advance_paid
@@ -782,7 +803,7 @@ elif "Checkout" in menu:
                 <b>🏠 Room Charges ({days_stayed} days @ ₹{daily_rate:,.0f}):</b> ₹{base_rent_total:,.2f}<br>
                 <b>🍽️ Food & KOT Total:</b> ₹{food_sub:,.2f}<br>
                 <b>💧 Water Bottle Charges:</b> ₹{water_sub:,.2f}<br>
-                <b>📊 GST & Taxes (5% on Room Rent):</b> ₹{total_tax:,.2f}<br>
+                <b>📊 GST & Taxes (5% Flat):</b> ₹{total_tax:,.2f}<br>
                 <hr style="margin: 8px 0; border-color: #334155;">
                 <b>💵 Grand Total:</b> ₹{grand_total:,.2f}<br>
                 <b>💳 Advance Paid:</b> <span style="color:#f87171;">- ₹{advance_paid:,.2f}</span><br>
