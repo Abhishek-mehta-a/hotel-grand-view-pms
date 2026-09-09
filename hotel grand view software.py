@@ -983,7 +983,7 @@ elif menu == "📅 Advance Booking Scheduler":
 
                 # Insert Guest Record
                 execute_query(f"""
-                    INSERT INTO guests (guest_id, primary_guest_name, mobile_number, purpose_of_visit)
+                    INSERT INTO guests (guest_id, primary_guest_name, mobile_no, purpose_of_visit)
                     VALUES ('{guest_id_new}', '{guest_name_clean}', '{mobile_no}', '{full_purpose_clean}');
                 """)
 
