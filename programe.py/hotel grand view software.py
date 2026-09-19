@@ -126,7 +126,7 @@ if menu == "🎛️ Live Room Matrix Grid":
             tooltip_html = f"👤 <b>Guest:</b> {guest}<br>📅 <b>Check-Out:</b> {checkout}"
         else:
             tooltip_html = f"📌 <b>Status:</b> {status}<br>💰 <b>MRP:</b> ₹{row['base_mrp']}/day"
-##jay shree ram
+
         with col:
             st.markdown(f"""
             <div class="room-card status-{status}">
