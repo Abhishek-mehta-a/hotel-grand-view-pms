@@ -8,6 +8,7 @@ from views.checkin import render_checkin_page
 from views.room_matrix import render_room_matrix_page
 from views.room_service_kot import render_room_service_kot_page
 from views.checkout_gst_billing import render_checkout_billing_page
+from views.audit_logs_night_audit import render_audit_logs_night_audit_page, render_audit_night_audit_page
 from views.housekeeping_ooo_control import render_housekeeping_ooo_control_page
 from views.operational_expenses import render_operational_expenses_page
 from views.advance_booking import render_advance_booking_page
@@ -603,14 +604,15 @@ elif menu == "💸 Operational Expenses":
 
 # MODULE 1 & 7: AUDIT LOGS & NIGHT AUDIT
 elif menu == "📊 Audit Logs & Night Audit":
-    st.title("📊 System Audit Trail & End of Day Audit")
-    if st.button("Run Night Audit Program"):
-        run_night_audit(current_user['user_id'])
-        st.success("Night Audit execution complete!")
+    render_audit_logs_night_audit_page(current_user, user_perms)
+    # st.title("📊 System Audit Trail & End of Day Audit")
+    # if st.button("Run Night Audit Program"):
+    #     run_night_audit(current_user['user_id'])
+    #     st.success("Night Audit execution complete!")
         
-    if user_perms['can_view_financials']:
-        st.subheader("System Action Audit Logs")
-        st.dataframe(fetch_dataframe("SELECT * FROM audit_logs ORDER BY log_id DESC LIMIT 50;"))
+    # if user_perms['can_view_financials']:
+    #     st.subheader("System Action Audit Logs")
+    #     st.dataframe(fetch_dataframe("SELECT * FROM audit_logs ORDER BY log_id DESC LIMIT 50;"))
 
 # ==================== ADVANCE BOOKING SCHEDULER (PREMIUM DASHBOARD LAYOUT) ====================
 elif menu == "📅 Advance Booking Scheduler":
