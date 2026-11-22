@@ -8,6 +8,7 @@ from views.checkin import render_checkin_page
 from views.room_matrix import render_room_matrix_page
 from views.room_service_kot import render_room_service_kot_page
 from views.checkout_gst_billing import render_checkout_billing_page
+from views.housekeeping_ooo_control import render_housekeeping_ooo_control_page
 from views.advance_booking import render_advance_booking_page
 # Custom Module Imports (Ye missing the)
 from database import fetch_dataframe, execute_query, log_audit_action
@@ -570,22 +571,23 @@ elif "Checkout" in menu:
             
 #             st.success(f"✅ Room {facility_id} checked out successfully! Status set to Dirty.")
 #             st.rerun()
-# # MODULE 7.3: HOUSEKEEPING CONTROL
-# elif menu == "🧹 Housekeeping & OOO Control":
-#     st.title("🧹 Housekeeping Inspector Panel")
-#     rooms_df = fetch_dataframe("SELECT facility_id, status FROM facilities ORDER BY facility_id;")
+# MODULE 7.3: HOUSEKEEPING CONTROL
+elif menu == "🧹 Housekeeping & OOO Control":
+    render_housekeeping_ooo_control_page(current_user, user_perms)
+    # st.title("🧹 Housekeeping Inspector Panel")
+    # rooms_df = fetch_dataframe("SELECT facility_id, status FROM facilities ORDER BY facility_id;")
     
-#     col1, col2 = st.columns(2)
-#     with col1:
-#         selected_f = st.selectbox("Select Asset", rooms_df['facility_id'].tolist())
-#     with col2:
-#         new_status = st.selectbox("Set Sub-state Status", ["Clean", "Inspected", "Dirty", "OOO"])
+    # col1, col2 = st.columns(2)
+    # with col1:
+    #     selected_f = st.selectbox("Select Asset", rooms_df['facility_id'].tolist())
+    # with col2:
+    #     new_status = st.selectbox("Set Sub-state Status", ["Clean", "Inspected", "Dirty", "OOO"])
         
-#     if st.button("Update Housekeeping Status"):
-#         execute_query("UPDATE facilities SET status = %s WHERE facility_id = %s;", (new_status, selected_f))
-#         log_audit_action(current_user['user_id'], "STATUS_CHANGE", facility_id=selected_f, details=f"Status set to {new_status}")
-#         st.success(f"Room {selected_f} updated to {new_status}!")
-#         st.rerun()
+    # if st.button("Update Housekeeping Status"):
+    #     execute_query("UPDATE facilities SET status = %s WHERE facility_id = %s;", (new_status, selected_f))
+    #     log_audit_action(current_user['user_id'], "STATUS_CHANGE", facility_id=selected_f, details=f"Status set to {new_status}")
+    #     st.success(f"Room {selected_f} updated to {new_status}!")
+    #     st.rerun()
 
 # MODULE 4: EXPENSES
 elif menu == "💸 Operational Expenses":
