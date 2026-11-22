@@ -9,6 +9,7 @@ from views.room_matrix import render_room_matrix_page
 from views.room_service_kot import render_room_service_kot_page
 from views.checkout_gst_billing import render_checkout_billing_page
 from views.housekeeping_ooo_control import render_housekeeping_ooo_control_page
+from views.operational_expenses import render_operational_expenses_page
 from views.advance_booking import render_advance_booking_page
 # Custom Module Imports (Ye missing the)
 from database import fetch_dataframe, execute_query, log_audit_action
@@ -591,18 +592,14 @@ elif menu == "🧹 Housekeeping & OOO Control":
 
 # MODULE 4: EXPENSES
 elif menu == "💸 Operational Expenses":
-    st.title("💸 Daily Operational Expenses")
-    with st.form("expense_form"):
-        cat = st.selectbox("Category", ["Diesel", "Cleaning Stuff", "Pantry Food", "Salaries", "Others"])
-        amt = st.number_input("Amount (₹)", min_value=1.0)
-        desc = st.text_input("Description")
-        if st.form_submit_button("Log Expense"):
-            add_expense_with_inventory_sync(cat, amt, desc, current_user['user_id'])
-            st.success("Expense Recorded!")
+    render_operational_expenses_page(current_user, user_perms)
+    # if st.form_submit_button("Log Expense"):
+    #         add_expense_with_inventory_sync(cat, amt, desc, current_user['user_id'])
+    #         st.success("Expense Recorded!")
             
-    if user_perms['can_view_financials']:
-        st.subheader("Global Expense Summary (Manager / Admin Access)")
-        st.dataframe(fetch_dataframe("SELECT * FROM expenses ORDER BY expense_id DESC;"))
+    # if user_perms['can_view_financials']:
+    #     st.subheader("Global Expense Summary (Manager / Admin Access)")
+    #     st.dataframe(fetch_dataframe("SELECT * FROM expenses ORDER BY expense_id DESC;"))
 
 # MODULE 1 & 7: AUDIT LOGS & NIGHT AUDIT
 elif menu == "📊 Audit Logs & Night Audit":
