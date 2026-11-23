@@ -8,7 +8,7 @@ from views.checkin import render_checkin_page
 from views.room_matrix import render_room_matrix_page
 from views.room_service_kot import render_room_service_kot_page
 from views.checkout_gst_billing import render_checkout_billing_page
-from views.audit_logs_night_audit import render_audit_logs_night_audit_page, render_audit_night_audit_page
+from views.audit_logs_night_audit import render_audit_night_audit_page, render_audit_night_audit_page
 from views.housekeeping_ooo_control import render_housekeeping_ooo_control_page
 from views.operational_expenses import render_operational_expenses_page
 from views.advance_booking import render_advance_booking_page
@@ -604,7 +604,7 @@ elif menu == "💸 Operational Expenses":
 
 # MODULE 1 & 7: AUDIT LOGS & NIGHT AUDIT
 elif menu == "📊 Audit Logs & Night Audit":
-    render_audit_logs_night_audit_page(current_user, user_perms)
+    render_audit_night_audit_page(current_user, user_perms)
     # st.title("📊 System Audit Trail & End of Day Audit")
     # if st.button("Run Night Audit Program"):
     #     run_night_audit(current_user['user_id'])
