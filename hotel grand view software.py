@@ -96,6 +96,54 @@ st.markdown("""
     .badge-upcoming { background: rgba(245, 158, 11, 0.15); color: #FBBF24; border: 1px solid rgba(245, 158, 11, 0.3); }
     .badge-dirty { background: rgba(234, 179, 8, 0.15); color: #FACC15; border: 1px solid rgba(234, 179, 8, 0.3); }
     .badge-ooo { background: rgba(107, 114, 128, 0.15); color: #9CA3AF; border: 1px solid rgba(107, 114, 128, 0.3); }
+    /* Zero White-Flash / No Screen Dimming on Click */
+    [data-stale="true"],
+    .stale-element,
+    [data-testid="stAppViewBlockContainer"] {
+        opacity: 1 !important;
+        transition: none !important;
+    }
+    [data-testid="stStatusWidget"] {
+        visibility: hidden !important;
+    }
+    /* Sleek Rectangular Date Navigator & Top Controls (38px Uniform Height) */
+    
+    }
+    .st-key-prev_day_btn button:hover,
+    .st-key-next_day_btn button:hover,
+    .st-key-today_btn button:hover,
+    [data-testid="stMain"] [data-testid="stPopover"] > button:hover {
+        background-color: #F8FAFC !important;
+        border-color: #0284C7 !important;
+        color: #0284C7 !important;
+    }[data-testid="stMain"] .st-key-prev_day_btn button,
+[data-testid="stMain"] .st-key-next_day_btn button,
+[data-testid="stMain"] .st-key-today_btn button,
+[data-testid="stMain"] [data-testid="stPopover"] > button {
+    height: 36px !important;
+    min-height: 36px !important;
+    padding: 0px 4px !important;
+    background-color: #FFFFFF !important;
+    color: #0F172A !important;
+    border: 1px solid #CBD5E1 !important;
+    border-radius: 5px !important;
+    font-weight: 600 !important;
+    font-size: 0.82rem !important;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.05) !important;
+}
+    [data-testid="stDateInput"] > div > div {
+        background-color: #FFFFFF !important;
+        color: #0F172A !important;
+        border: 1px solid #CBD5E1 !important;
+        border-radius: 6px !important;
+        height: 38px !important;
+        min-height: 38px !important;
+    }
+    [data-testid="stDateInput"] input {
+        color: #0F172A !important;
+        font-weight: 600 !important;
+        text-align: center !important;
+    }
 </style>
 """, unsafe_allow_html=True)
 

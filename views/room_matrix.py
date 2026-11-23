@@ -2,72 +2,190 @@ import streamlit as st
 import pandas as pd
 from datetime import datetime, date, timedelta
 from database import fetch_dataframe
-
+@st.fragment
 def render_room_matrix_page():
-    # -----------------------------------------------------------------
+
     # ==================== MODULE 2: LIVE ROOM MATRIX GRID ====================
     
-    # 🌟 Fixed CSS & Clean Matrix Grid Styles
+    # ==================== COMPACT LIGHT-GREY WORKSPACE + SLATE-DARK SIDEBAR ====================
     st.markdown("""
     <style>
-        .matrix-container { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 15px; }
-        .room-box {
-            position: relative; width: 85px; height: 75px; 
-            border-radius: 10px; display: flex; flex-direction: column; 
-            align-items: center; justify-content: center; cursor: pointer;
-            box-shadow: 0 4px 8px rgba(0,0,0,0.3); transition: all 0.2s ease-in-out;
+        /* 1. Top Black Strip Hatayein aur Light-Grey Se Blend Karein */
+        header[data-testid="stHeader"] {
+            background-color: #F1F5F9 !important;
+            height: 2.2rem !important;
         }
-        .room-box:hover { transform: scale(1.08); z-index: 50; }
-        .room-number { font-size: 1.3rem; font-weight: 900; color: #FFFFFF; text-align: center; line-height: 1.1; }
-        
-        /* Status Color Classes */
-        .status-Clean, .status-Inspected { background: linear-gradient(135deg, #059669, #047857); border: 2px solid #34d399; }
-        .status-Occupied { background: linear-gradient(135deg, #dc2626, #b91c1c); border: 2px solid #f87171; }
-        .status-Upcoming { background: linear-gradient(135deg, #2563eb, #1d4ed8); border: 2px solid #60a5fa; }
-        .status-Dirty { background: linear-gradient(135deg, #d97706, #b45309); border: 2px solid #fbbf24; }
-        .status-OOO { background: linear-gradient(135deg, #475569, #334155); border: 2px solid #94a3b8; }
+        [data-testid="stDecoration"] {
+            display: none !important;
+        }
 
-        /* Hover Tooltip Popup */
-        .room-box .tooltip-card {
-            visibility: hidden; opacity: 0; width: 210px; 
-            background: #0f172a; color: #f8fafc; text-align: left; 
-            border-radius: 8px; padding: 10px; position: absolute; 
-            z-index: 100; bottom: 110%; left: 50%; transform: translateX(-50%);
-            box-shadow: 0 10px 25px rgba(0,0,0,0.7); border: 1px solid #334155;
-            transition: opacity 0.2s ease-in-out; pointer-events: none;
+        /* 2. Main Workspace & Compact Page Padding (Single Screen Fit) */
+        .stApp, [data-testid="stAppViewContainer"] {
+            background-color: #F1F5F9 !important;
+            color: #0F172A !important;
+            font-family: 'Inter', system-ui, -apple-system, sans-serif !important;
         }
-        .room-box:hover .tooltip-card { visibility: visible; opacity: 1; }
-        .tooltip-title { font-weight: 800; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 4px; margin-bottom: 6px; font-size: 0.9rem;}
-        .tooltip-row { font-size: 0.8rem; margin-bottom: 4px; color: #cbd5e1; }
+        .block-container {
+            padding-top: 2.2rem !important;
+            padding-bottom: 0.5rem !important;
+            max-width: 100% !important;
+        }
+
+        /* 3. Left Sidebar: Sleek Slate-Dark Theme */
+        [data-testid="stSidebar"] {
+            background: linear-gradient(180deg, #1E293B 0%, #0F172A 100%) !important;
+            border-right: 1px solid #334155 !important;
+        }
+        [data-testid="stSidebar"] h1,
+        [data-testid="stSidebar"] p,
+        [data-testid="stSidebar"] label,
+        [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
+        [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+            color: #F8FAFC !important;
+        }
+        [data-testid="stSidebar"] button {
+            background-color: #334155 !important;
+            color: #F8FAFC !important;
+            border: 1px solid #475569 !important;
+        }
+        [data-testid="stSidebar"] button:hover {
+            background-color: #475569 !important;
+            border-color: #94A3B8 !important;
+        }
+
+        /* 4. Compact Top Header Bar */
+        .top-brand-header {
+            background: linear-gradient(135deg, #0F172A 0%, #1E293B 100%);
+            padding: 10px 20px;
+            border-radius: 10px;
+            border: 1px solid #CBD5E1;
+            margin-bottom: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 3px 10px rgba(15, 23, 42, 0.10);
+        }
+        .top-brand-header h1 { color: #F8FAFC !important; font-size: 1.3rem !important; }
+        .top-brand-header p { color: #94A3B8 !important; font-size: 0.75rem !important; }
+
+        /* 5. Dark Readable Labels & Headings on Light-Grey Screen */
+        [data-testid="stMain"] [data-testid="stWidgetLabel"] p,
+        [data-testid="stMain"] [data-testid="stWidgetLabel"] label,
+        [data-testid="stMain"] [data-testid="stExpander"] summary,
+        [data-testid="stMain"] [data-testid="stExpander"] summary span,
+        [data-testid="stMain"] [data-testid="stCaptionContainer"] {
+            color: #0F172A !important;
+            font-weight: 600 !important;
+        }
+        [data-testid="stMain"] h1:not(.top-brand-header h1),
+        [data-testid="stMain"] h2:not(.top-brand-header h2),
+        [data-testid="stMain"] h3:not(.top-brand-header h3) {
+            color: #0F172A !important;
+        }
+
+        /* 6. Compact KPI Metric Cards */
+        [data-testid="stMetricValue"] {
+            font-size: 1.45rem !important;
+            font-weight: 700 !important;
+            color: #0F172A !important;
+        }
+        [data-testid="stMetricLabel"] {
+            font-size: 0.75rem !important;
+            color: #475569 !important;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+
+        /* 7. Single-Screen Compact Room Grid Alignment */
+        [data-testid="stMain"] [data-testid="stVerticalBlock"] {
+            gap: 0.45rem !important;
+        }
+        [data-testid="stMain"] .stButton > button {
+            padding-top: 6px !important;
+            padding-bottom: 6px !important;
+            min-height: 54px !important;
+            line-height: 1.15 !important;
+            border-radius: 8px !important;
+        }
+
+        /* 8. Status Badges */
+        .badge {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 6px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+        }
+        .badge-clean { background: #DCFCE7; color: #166534; border: 1px solid #86EFAC; }
+        .badge-occupied { background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5; }
+        .badge-upcoming { background: #FEF3C7; color: #92400E; border: 1px solid #FCD34D; }
+        .badge-dirty { background: #FFEDD5; color: #9A3412; border: 1px solid #FDBA74; }
+        .badge-ooo { background: #E2E8F0; color: #475569; border: 1px solid #CBD5E1; }
     </style>
     """, unsafe_allow_html=True)
-# 1. Top Header Row: Left = Date Picker | Right = Upcoming Bookings
-    hdr_col1, hdr_col2 = st.columns([1, 2])
-    
-    with hdr_col1:
-        selected_date = st.date_input("🗓️ Select Matrix Date", datetime.now().date(), key="matrix_date_input")
-        
-    with hdr_col2:
-        st.markdown("<div style='margin-top: 28px;'></div>", unsafe_allow_html=True)
-        with st.expander("📋 View Upcoming Bookings List", expanded=False):
-            upcoming_df = fetch_dataframe("""
-                SELECT 
-                    b.check_in AS "Check-In",
-                    b.facility_id AS "Room",
-                    g.primary_guest_name AS "Guest Name",
-                    b.check_out AS "Check-Out",
-                    b.status AS "Status"
-                FROM bookings b
-                LEFT JOIN guests g ON b.guest_id = g.guest_id
-                WHERE b.status IN ('Scheduled', 'Upcoming')
-                ORDER BY b.check_in ASC;
-            """)
+
+# 1. Top Control Bar: Left = Quick Date Navigator | Right = Floating Upcoming Bookings
+    # 1. Top Control Bar: Unified Rectangular Date Navigator + Floating Upcoming Bookings
+    from datetime import timedelta
+
+    if "matrix_date_input" not in st.session_state:
+        st.session_state["matrix_date_input"] = datetime.now().date()
+
+    def shift_matrix_date(days):
+        st.session_state["matrix_date_input"] += timedelta(days=days)
+
+    def reset_matrix_today():
+        st.session_state["matrix_date_input"] = datetime.now().date()
+
+    upcoming_df = fetch_dataframe("""
+        SELECT
+            b.check_in AS "Check-In",
+            b.facility_id AS "Room",
+            g.primary_guest_name AS "Guest Name",
+            b.check_out AS "Check-Out",
+            b.status AS "Status"
+        FROM bookings b
+        LEFT JOIN guests g ON b.guest_id = g.guest_id
+        WHERE b.status IN ('Scheduled', 'Upcoming')
+        ORDER BY b.check_in ASC;
+    """)
+    upcoming_count = len(upcoming_df) if upcoming_df is not None else 0
+
+    c_prev, c_date, c_next, c_today, c_space, c_up = st.columns(
+        [0.36, 1.30, 0.36, 0.50, 2.60, 1.80], gap="small"
+    )
+
+    with c_prev:
+        st.button("◀", key="prev_day_btn", on_click=shift_matrix_date, args=(-1,), help="Previous Day", use_container_width=True)
+
+    with c_date:
+        selected_date = st.date_input("Matrix Date", key="matrix_date_input", label_visibility="collapsed")
+
+    with c_next:
+        st.button("▶", key="next_day_btn", on_click=shift_matrix_date, args=(1,), help="Next Day", use_container_width=True)
+
+    with c_today:
+        st.button("Today", key="today_btn", on_click=reset_matrix_today, use_container_width=True)
+
+    with c_up:
+        with st.popover(f"📅 Upcoming Arrivals ({upcoming_count})", use_container_width=True):
+            st.markdown("#### Scheduled & Upcoming Bookings")
             if upcoming_df is not None and not upcoming_df.empty:
-                st.dataframe(upcoming_df, use_container_width=True, hide_index=True)
+                st.dataframe(
+                    upcoming_df,
+                    use_container_width=True,
+                    hide_index=True,
+                    column_config={
+                        "Check-In": st.column_config.DateColumn("Check-In", format="DD MMM YYYY"),
+                        "Check-Out": st.column_config.DateColumn("Check-Out", format="DD MMM YYYY"),
+                        "Room": st.column_config.TextColumn("Room / Hall", width="small"),
+                    }
+                )
             else:
-                st.info("ℹ️ Koi upcoming booking scheduled nahi hai.")
+                st.info("Abhi koi upcoming booking scheduled nahi hai.")
     
-    # 2. SQL Query for Facilities & Room Details
     # 2. SQL Query for Facilities & Room Details
     rooms_df = fetch_dataframe("""
         SELECT 
