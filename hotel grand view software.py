@@ -8,7 +8,7 @@ from views.checkin import render_checkin_page
 from views.room_matrix import render_room_matrix_page
 from views.room_service_kot import render_room_service_kot_page
 from views.checkout_gst_billing import render_checkout_billing_page
-from views.audit_logs_night_audit import render_audit_night_audit_page, render_audit_night_audit_page
+from views.audit_night_audit import render_audit_night_audit_page, render_audit_night_audit_page
 from views.housekeeping_ooo_control import render_housekeeping_ooo_control_page
 from views.operational_expenses import render_operational_expenses_page
 from views.advance_booking import render_advance_booking_page
