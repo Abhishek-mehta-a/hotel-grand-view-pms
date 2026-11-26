@@ -224,8 +224,34 @@ options = [
     "💸 Operational Expenses",
     "📊 Audit Logs & Night Audit"
 ]
-
+if "redirect_to_menu" in st.session_state:
+    st.session_state["menu"] = st.session_state.pop("redirect_to_menu")
 menu = st.sidebar.radio("Main Navigation", options, key="menu")
+if "checkin_celebration" in st.session_state:
+    celeb_msg = st.session_state.pop("checkin_celebration")
+    st.toast(celeb_msg, icon="🎉")
+    st.markdown("""
+    <style>
+    @keyframes grandFall {
+        0% { transform: translateY(-10vh) rotate(0deg); opacity: 1; }
+        100% { transform: translateY(105vh) rotate(720deg); opacity: 0; }
+    }
+    .gv-confetti {
+        position: fixed; top: -20px; width: 10px; height: 15px;
+        border-radius: 3px; z-index: 999999; pointer-events: none;
+        animation: grandFall 2.6s ease-out forwards;
+    }
+    </style>
+    <div class="gv-confetti" style="left:8%; background:#F59E0B; animation-delay:0.0s;"></div>
+    <div class="gv-confetti" style="left:18%; background:#10B981; animation-delay:0.2s;"></div>
+    <div class="gv-confetti" style="left:28%; background:#FBBF24; animation-delay:0.1s;"></div>
+    <div class="gv-confetti" style="left:40%; background:#34D399; animation-delay:0.3s;"></div>
+    <div class="gv-confetti" style="left:52%; background:#F59E0B; animation-delay:0.15s;"></div>
+    <div class="gv-confetti" style="left:64%; background:#10B981; animation-delay:0.25s;"></div>
+    <div class="gv-confetti" style="left:76%; background:#FBBF24; animation-delay:0.05s;"></div>
+    <div class="gv-confetti" style="left:88%; background:#34D399; animation-delay:0.2s;"></div>
+    <div class="gv-confetti" style="left:95%; background:#F59E0B; animation-delay:0.12s;"></div>
+    """, unsafe_allow_html=True)
 
 # ==================== TOP BRANDING BANNER ====================
 st.markdown("""

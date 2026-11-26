@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
+IST = timezone(timedelta(hours=5, minutes=30))
 import os
 import time
 from database import fetch_dataframe, execute_query, log_audit_action
@@ -26,9 +27,9 @@ def render_advance_booking_page(current_user=None):
                 help="You can select multiple rooms at once for group bookings."
             )
         with c2:
-            check_in_date = st.date_input("Check-In Date *:", date.today())
+            check_in_date = st.date_input("Check-In Date *:", datetime.now(IST).date())
         with c3:
-            check_out_date = st.date_input("Check-Out Date *:", date.today() + timedelta(days=1))
+            check_out_date = st.date_input("Check-Out Date *:", datetime.now(IST).date() + timedelta(days=1))
 
     st.write("")
 
@@ -142,3 +143,4 @@ def render_advance_booking_page(current_user=None):
 
                 st.success(f"✅ Success! Room(s) {', '.join(selected_facility_ids)} successfully locked for {guest_name_safe} from {check_in_date} to {check_out_date}.")
                 st.balloons()
+                st.toast(f"Room {fid} Checked-In • {guest_name_safe}", icon="✅")

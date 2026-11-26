@@ -11,22 +11,61 @@ try:
         "user": st.secrets["DB_USER"],
         "password": st.secrets["DB_PASSWORD"],
         "port": st.secrets["DB_PORT"],
-        "sslmode": "require"
+        "sslmode": "require",
+        "keepalives": 1,
+        "keepalives_idle": 30,
+        "keepalives_interval": 10,
+        "keepalives_count": 5,
     }
     connection_pool = psycopg2.pool.SimpleConnectionPool(1, 20, **DB_CONFIG)
 except Exception as e:
     st.error(f"Asli Database Error ye hai: {e}")
     connection_pool = None
 
+
+def _get_healthy_conn():
+    conn = connection_pool.getconn()
+    try:
+        if conn.closed != 0:
+            connection_pool.putconn(conn, close=True)
+            conn = connection_pool.getconn()
+        with conn.cursor() as cur:
+            cur.execute("SET TIME ZONE 'Asia/Kolkata';")
+        return conn
+    except Exception:
+        try:
+            connection_pool.putconn(conn, close=True)
+        except Exception:
+            pass
+        conn = connection_pool.getconn()
+        with conn.cursor() as cur:
+            cur.execute("SET TIME ZONE 'Asia/Kolkata';")
+        return conn
+
+
 @contextmanager
 def get_db_connection():
     if connection_pool is None:
         raise Exception("Database connection pool is not initialized.")
-    conn = connection_pool.getconn()
+    conn = _get_healthy_conn()
+    broken = False
     try:
         yield conn
+    except (psycopg2.InterfaceError, psycopg2.OperationalError):
+        broken = True
+        raise
+    except Exception:
+        if conn.closed == 0:
+            conn.rollback()
+        else:
+            broken = True
+        raise
     finally:
-        connection_pool.putconn(conn)
+        try:
+            connection_pool.putconn(conn, close=broken or (conn.closed != 0))
+        except Exception:
+            pass
+
 
 def execute_query(query, params=None, fetch=False, commit=True):
     with get_db_connection() as conn:
@@ -37,9 +76,11 @@ def execute_query(query, params=None, fetch=False, commit=True):
             if fetch:
                 return cur.fetchall()
 
+
 def fetch_dataframe(query, params=None):
     with get_db_connection() as conn:
         return pd.read_sql(query, conn, params=params)
+
 
 def log_audit_action(executed_by, action_type, facility_id=None, details=None):
     """Module 1.2: Global Automated Action Audit Log Engine."""
@@ -48,6 +89,7 @@ def log_audit_action(executed_by, action_type, facility_id=None, details=None):
         VALUES (%s, %s, %s, %s);
     """
     execute_query(query, (executed_by, action_type, facility_id, details))
+
 
 def get_live_room_matrix():
     query = """
@@ -78,6 +120,7 @@ def get_live_room_matrix():
             f.facility_id;
     """
     return fetch_dataframe(query)
+
 
 try:
     execute_query("ALTER TABLE bookings ADD COLUMN IF NOT EXISTS expected_check_out DATE;")

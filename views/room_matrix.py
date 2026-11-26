@@ -1,6 +1,7 @@
 import streamlit as st
 import pandas as pd
-from datetime import datetime, date, timedelta
+from datetime import datetime, date, timedelta, timezone
+IST = timezone(timedelta(hours=5, minutes=30))
 from database import fetch_dataframe
 
 
@@ -10,13 +11,13 @@ def render_room_matrix_page():
 
     # 1. Top Control Bar: Unified Rectangular Date Navigator + Floating Upcoming Bookings
     if "matrix_date_input" not in st.session_state:
-        st.session_state["matrix_date_input"] = datetime.now().date()
+        st.session_state["matrix_date_input"] = datetime.now(IST).date()
 
     def shift_matrix_date(days):
         st.session_state["matrix_date_input"] += timedelta(days=days)
 
     def reset_matrix_today():
-        st.session_state["matrix_date_input"] = datetime.now().date()
+        st.session_state["matrix_date_input"] = datetime.now(IST).date()
 
     upcoming_df = fetch_dataframe("""
         SELECT
@@ -27,7 +28,12 @@ def render_room_matrix_page():
             b.status AS "Status"
         FROM bookings b
         LEFT JOIN guests g ON b.guest_id = g.guest_id
+        LEFT JOIN facilities f ON LOWER(TRIM(b.facility_id)) = LOWER(TRIM(f.facility_id))
         WHERE UPPER(TRIM(b.status)) IN ('SCHEDULED', 'UPCOMING')
+          AND NOT (
+              UPPER(TRIM(COALESCE(f.status, ''))) = 'OCCUPIED'
+              AND DATE(b.check_in) <= (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Kolkata')::date
+          )
         ORDER BY b.check_in ASC;
     """)
     upcoming_count = len(upcoming_df) if upcoming_df is not None else 0
@@ -93,7 +99,7 @@ def render_room_matrix_page():
 
     if rooms_df is not None and not rooms_df.empty:
         rooms_df['facility_id'] = rooms_df['facility_id'].astype(str).str.strip()
-        today_dt = datetime.now().date()
+        today_dt = datetime.now(IST).date()
 
         # Pick the most relevant booking per room for `selected_date`
         def pick_booking_for_date(group):
