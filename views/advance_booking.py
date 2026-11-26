@@ -3,17 +3,16 @@ import pandas as pd
 from datetime import datetime, date, timedelta
 import os
 import time
-# Custom Module Imports (Ye missing the)
 from database import fetch_dataframe, execute_query, log_audit_action
-from auth import login_user, logout_user, get_user_permissions
-from services import calculate_taxes, add_kot_order, add_water_bottles, add_expense_with_inventory_sync, run_night_audit
+
+
 def render_advance_booking_page(current_user=None):
     st.subheader("📅 Schedule Advance & Upcoming Bookings")
     st.caption("Manage upcoming stays, lock multiple rooms simultaneously, and prevent double-booking clashes.")
 
     # Fetch Available Rooms List
     rooms_data = fetch_dataframe("SELECT facility_id, facility_type, base_mrp FROM facilities ORDER BY facility_id;")
-    room_list = [f"{row['facility_id']} ({row['facility_type']})" for _, row in rooms_data.iterrows()] if rooms_data is not None else []
+    room_list = [f"{row['facility_id']} ({row['facility_type']})" for _, row in rooms_data.iterrows()] if rooms_data is not None and not rooms_data.empty else []
 
     # CARD 1: STAY & ROOM ALLOCATION
     with st.container(border=True):
@@ -21,7 +20,7 @@ def render_advance_booking_page(current_user=None):
         c1, c2, c3 = st.columns([2, 1, 1])
         with c1:
             selected_rooms = st.multiselect(
-                "Select Room(s) / Facility (Multiple Allowed) *:", 
+                "Select Room(s) / Facility (Multiple Allowed) *:",
                 options=room_list,
                 default=[room_list[0]] if room_list else [],
                 help="You can select multiple rooms at once for group bookings."
@@ -42,7 +41,10 @@ def render_advance_booking_page(current_user=None):
         with g2:
             mobile_no = st.text_input("Mobile Number *:", placeholder="e.g. 9876543210")
         with g3:
-            purpose_visit = st.selectbox("Purpose / Source:", ["Business", "Tourist", "Personal", "MakeMyTrip / OTA", "Corporate / Referral", "Other"])
+            purpose_visit = st.selectbox(
+                "Purpose / Source:",
+                ["Business", "Tourist", "Personal", "MakeMyTrip / OTA", "Corporate / Referral", "Other"]
+            )
 
     st.write("")
 
@@ -61,16 +63,17 @@ def render_advance_booking_page(current_user=None):
             )
 
     st.write("")
-    
+
     # PREMIUM ACTION BUTTON
     submit_btn = st.button("🔒 Confirm & Lock Booking(s)", type="primary", use_container_width=True)
 
     if submit_btn:
-        selected_facility_ids = [r.split()[0] for r in selected_rooms] if selected_rooms else []
+        # Correctly extracts '301' as well as multi-word 'Banquet Hall' / 'Party Lawn'
+        selected_facility_ids = [r.split(" (")[0].strip() for r in selected_rooms] if selected_rooms else []
 
         if not selected_facility_ids:
             st.warning("⚠️ Kripya kam se kam ek room select karein!")
-        elif not guest_name or not mobile_no:
+        elif not guest_name.strip() or not mobile_no.strip():
             st.warning("⚠️ Kripya Guest Name aur Mobile Number zaroor bharein!")
         elif check_out_date <= check_in_date:
             st.error("❌ Check-Out Date hamesha Check-In Date ke baad honi chahiye!")
@@ -78,44 +81,64 @@ def render_advance_booking_page(current_user=None):
             # 1. Multi-Room Double Booking Clash Check Loop
             clashing_rooms = []
             for fid in selected_facility_ids:
-                clash_check = fetch_dataframe(f"""
-                    SELECT booking_id FROM bookings 
-                    WHERE facility_id = '{fid}' 
-                      AND status IN ('Active', 'Checked-In', 'Scheduled')
-                      AND NOT (check_out <= '{check_in_date}' OR check_in >= '{check_out_date}');
-                """)
+                clash_check = fetch_dataframe("""
+                    SELECT booking_id FROM bookings
+                    WHERE LOWER(TRIM(facility_id)) = LOWER(TRIM(%s))
+                      AND UPPER(TRIM(status)) IN ('ACTIVE', 'CHECKED-IN', 'CHECKED IN', 'OCCUPIED', 'SCHEDULED', 'UPCOMING')
+                      AND NOT (check_out <= %s OR check_in >= %s);
+                """, (fid, check_in_date, check_out_date))
                 if clash_check is not None and len(clash_check) > 0:
                     clashing_rooms.append(fid)
 
-            if len(clashing_rooms) > 0:
+            if clashing_rooms:
                 st.error(f"❌ ALREADY BOOKED! Room(s) {', '.join(clashing_rooms)} selected dates ({check_in_date} se {check_out_date}) me pehle se booked hain. Kripya dusra room select karein.")
             else:
-                # Merge Purpose and Notes safely
-                full_purpose = f"{purpose_visit}"
-                if booking_notes.strip():
-                    full_purpose += f" | Notes: {booking_notes.strip()}"
-                
-                # Sanitize SQL strings
-                guest_name_clean = guest_name.replace("'", "''")
-                full_purpose_clean = full_purpose.replace("'", "''")
+                # Upgrade notes column to TEXT so long notes never hit VARCHAR(50) limit
+                try:
+                    execute_query("ALTER TABLE bookings ALTER COLUMN notes TYPE TEXT;")
+                except Exception:
+                    pass
+
+                # Strict length caps for VARCHAR(50) columns
+                guest_name_safe = guest_name.strip()[:45]
+                mobile_safe = mobile_no.strip()[:20]
+                purpose_safe = purpose_visit.strip()[:45]
+                payment_safe = payment_mode.strip()[:30]
+                notes_safe = booking_notes.strip()
 
                 guest_id_new = f"G-{int(time.time())}"
 
-                # Insert Guest Record
-                execute_query(f"""
+                # 2. Insert Guest Record
+                execute_query("""
                     INSERT INTO guests (guest_id, primary_guest_name, mobile_no, purpose_of_visit)
-                    VALUES ('{guest_id_new}', '{guest_name_clean}', '{mobile_no}', '{full_purpose_clean}');
-                """)
+                    VALUES (%s, %s, %s, %s);
+                """, (guest_id_new, guest_name_safe, mobile_safe, purpose_safe))
 
-                # Insert Booking for EACH selected room
+                # 3. Insert Booking for EACH selected room
+                per_room_advance = advance_amount / len(selected_facility_ids)
                 for idx, fid in enumerate(selected_facility_ids):
-                    booking_id_new = f"BK-{int(time.time())}-{idx+1}"
-                    adv_paid_room = advance_amount if len(selected_facility_ids) == 1 else (advance_amount / len(selected_facility_ids))
+                    booking_id_new = int(f"{int(time.time()) % 10000000}{idx+1}")
+                    execute_query("""
+                        INSERT INTO bookings (
+                            booking_id, facility_id, guest_id, check_in, check_out,
+                            advance_amount, payment_mode, booking_source, notes, status
+                        )
+                        VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, 'Scheduled');
+                    """, (
+                        booking_id_new, fid, guest_id_new, check_in_date, check_out_date,
+                        per_room_advance, payment_safe, purpose_safe, notes_safe
+                    ))
 
-                    execute_query(f"""
-                        INSERT INTO bookings (booking_id, facility_id, guest_id, check_in, check_out, advance_paid, payment_mode, status)
-                        VALUES ('{booking_id_new}', '{fid}', '{guest_id_new}', '{check_in_date}', '{check_out_date}', {adv_paid_room}, '{payment_mode}', 'Scheduled');
-                    """)
+                    if current_user and 'user_id' in current_user:
+                        try:
+                            log_audit_action(
+                                current_user['user_id'],
+                                "ADVANCE_BOOKING",
+                                facility_id=fid,
+                                details=f"Scheduled booking {booking_id_new} for {guest_name_safe} ({check_in_date} to {check_out_date})"
+                            )
+                        except Exception:
+                            pass
 
-                st.success(f"✅ Success! Room(s) {', '.join(selected_facility_ids)} successfully locked for {guest_name} from {check_in_date} to {check_out_date}.")
+                st.success(f"✅ Success! Room(s) {', '.join(selected_facility_ids)} successfully locked for {guest_name_safe} from {check_in_date} to {check_out_date}.")
                 st.balloons()
